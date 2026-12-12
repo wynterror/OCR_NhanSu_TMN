@@ -2,8 +2,12 @@
 
 ## Checkpoint mới nhất — 2026-12-12, sao lưu Git mã hóa + tách mật khẩu (không triển khai)
 
-- Production không đổi (v0.6.8, image `0effecadb47d`). Repository đích: `https://github.com/wynterror/OCR_NhanSu_TMN`
-  — chỉ push khi repository là PRIVATE (lúc kiểm tra đầu tiên là PUBLIC → BLOCKED).
+- Production không đổi (v0.6.8, image `0effecadb47d`). Repository: `https://github.com/wynterror/OCR_NhanSu_TMN`
+  (PRIVATE, người dùng chuyển 2026-12-12; API ẩn danh trả 404). Nhánh `main`, commit release `6460f65`, push thường.
+- Archive mã hóa lưu như file Git thường (tài khoản hết ngân sách Git LFS; mỗi file < 100 MB, GitHub chỉ cảnh báo
+  file 63 MB > 50 MB). Bản sao lưu sau này nên cân nhắc nơi lưu riêng để repository không phình to.
+- Xác minh từ bản clone GitHub: commit khớp, `sha256sum -c` PASS, giải mã đúng, dump + 73/73 ảnh khớp SHA-256,
+  khôi phục PostgreSQL 17 cô lập 0 lỗi. Không tạo tag `v0.6.8` vì `app/db.py` khác image đang chạy một dòng.
 - `docker-compose.yml` giờ BẮT BUỘC `.env` có `POSTGRES_PASSWORD`; `.env` cục bộ đã tạo (Git bỏ qua), giá trị
   giống trước. Thiếu `.env` thì `docker compose` dừng với thông báo rõ. Không ghi giá trị vào tài liệu/log.
 - Khóa giải mã archive: file `ocr-workspace-v0.6.8-backup.key` trong thư mục `OCR_Workspace_Secrets` của tài
