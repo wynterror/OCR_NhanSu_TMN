@@ -111,6 +111,28 @@ class DocumentGradeEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class DocumentFieldEvent(Base):
+    """Migration 12: audit of fields supplemented by "đọc lại" (apply/pending/confirm/discard).
+
+    ON DELETE CASCADE (not RESTRICT like older audit tables) so permanent deletion
+    still works if the app is rolled back to a version that does not know this table."""
+    __tablename__ = 'document_field_events'
+    __table_args__ = (
+        CheckConstraint("action IN ('supplement_applied', 'supplement_pending', 'supplement_confirmed', "
+                        "'supplement_discarded', 'supplement_superseded')", name='ck_field_event_action'),
+        Index('ix_field_events_document_time', 'document_id', 'created_at'),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('documents.id', ondelete='CASCADE'), nullable=False)
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    field: Mapped[str] = mapped_column(String(40), nullable=False)
+    previous: Mapped[str | None] = mapped_column(Text, nullable=True)
+    current: Mapped[str | None] = mapped_column(Text, nullable=True)
+    detail: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    actor_id: Mapped[str | None] = mapped_column(String(250), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class ExportBatch(Base):
     """One "export new records" download: which records were marked, and when."""
     __tablename__ = 'document_export_batches'

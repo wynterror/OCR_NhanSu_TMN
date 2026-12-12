@@ -307,6 +307,8 @@ function syncUploadState() {
 function resetDocumentForImage() {
   viewRevision++;
   current = null;
+  $('rereadBtn').hidden = true;
+  $('supplementPanel').hidden = true;
   ui.reviewForm.reset();
   resetGrade({});
   ui.ngayDieuChuyen.name = 'ngay_dieu_chuyen';
@@ -1029,6 +1031,8 @@ function renderDocument(payload, {focus = true} = {}) {
   if (employee && persisted) $('employeeImage').src = `/api/documents/${encodeURIComponent(document.id)}/image`;
   else $('employeeImage').removeAttribute('src');
   $('infoBoxBtn').hidden = !employee || !document.information_box_url;
+  $('rereadBtn').hidden = !(employee && persisted && known && !document.revoked_at);
+  renderSupplements(document);
   const fieldReview=document.employee_information?.field_review || {};
   const labels={ho_ten:'Họ tên',chuc_vu:'Chức vụ',ngay_gia_nhap:'Ngày gia nhập',ngay_sinh:'Ngày sinh',chuyen_nganh:'Chuyên ngành',
     kinh_nghiem:'Kinh nghiệm',cong_trinh_hien_tai:'Công tác tại',ngay_bat_dau_cong_tac:'Ngày bắt đầu công tác',so_dien_thoai:'Số điện thoại'};
@@ -1360,7 +1364,9 @@ const REVIEW_REQUIRED = {
 function markFields(record) {
   const known = confirmedType(record) && !record.revoked_at;
   const required = new Set(known ? REVIEW_REQUIRED[recordType(record)] || [] : []);
-  const uncertain = recordType(record) === 'NEW_EMPLOYEE' ? record.employee_information?.field_review || {}
+  // Values written by "đọc lại" into a not-yet-approved record stay marked until approval.
+  const appliedSupplements = record.status !== 'VERIFIED' ? Object.fromEntries(Object.keys(record.supplements?.applied || {}).map((key) => [key, true])) : {};
+  const uncertain = recordType(record) === 'NEW_EMPLOYEE' ? {...(record.employee_information?.field_review || {}), ...appliedSupplements}
     : recordType(record) === 'CONCURRENT_APPOINTMENT_DECISION' && !['SUCCESS', 'VERIFIED'].includes(record.persisted_status || record.status) ? record.field_review || {} : {};
   for (const key of new Set([...KEYS, ...EMPLOYEE_FORM_KEYS, ...APPOINTMENT_KEYS, ...CONCURRENT_KEYS])) {
     const input = ui.reviewForm.elements[key];
@@ -2372,3 +2378,132 @@ viewer.addEventListener('pointerdown', (event) => {
 });
 viewer.addEventListener('pointermove', (event) => { if (pan) { viewer.scrollLeft = pan.left - event.clientX + pan.x; viewer.scrollTop = pan.top - event.clientY + pan.y; } });
 for (const name of ['pointerup','pointercancel','lostpointercapture']) viewer.addEventListener(name, () => { pan = null; });
+
+// ---- v0.6.10: "Đọc lại thông tin còn thiếu" ----
+// Preview writes nothing. Only ticked fields are applied, against the version the
+// preview was based on. Approved/auto-accepted/exported records keep the values
+// PENDING (not in the business fields, never exported) until confirmed one by one.
+const SUPPLEMENT_LABELS = {ngay_gia_nhap:'Ngày gia nhập', ngay_sinh:'Ngày sinh', chuyen_nganh:'Chuyên ngành', kinh_nghiem:'Kinh nghiệm',
+  cong_trinh_hien_tai:'Công tác tại', ngay_bat_dau_cong_tac:'Ngày bắt đầu công tác', so_dien_thoai:'Số điện thoại'};
+const CONFIDENCE_LABELS = {HIGH:'Khớp 3 lượt đọc', FORMAT:'Theo nhãn, đúng định dạng', REVIEW:'Cần đối chiếu'};
+const rereadDialog = $('rereadDialog');
+let rereadState = null;
+const supplementValue = (field, value) => field.startsWith('ngay_') ? fmtDate(value) : (value || '');
+function syncRereadApply() {
+  const count = $('rereadBody').querySelectorAll('input[type=checkbox]:checked').length;
+  $('applyReread').disabled = !count || !rereadState?.valid || rereadState.busy;
+  $('applyReread').textContent = `Áp dụng ${count} trường đã chọn`;
+}
+async function runRereadPreview() {
+  const docId = current?.id;
+  if (!docId) return;
+  rereadState = {docId, valid:false, busy:true, proposals:[]};
+  $('rereadBody').replaceChildren();
+  for (const id of ['rereadAbsent', 'rereadError', 'rereadMode']) $(id).textContent = '';
+  $('rereadAgain').hidden = true;
+  $('rereadOriginal').href = `/api/documents/${encodeURIComponent(docId)}/image`;
+  $('rereadStatus').textContent = 'Đang đọc lại ảnh gốc… Hồ sơ không thay đổi khi chỉ xem đề xuất.';
+  syncRereadApply();
+  try {
+    const data = await request(`/api/documents/${encodeURIComponent(docId)}/reread-preview`, {method:'POST', headers:{'X-OCR-Action':'confirm'}});
+    if (rereadState?.docId !== docId) return;
+    rereadState = {docId, valid:true, busy:false, basedOn:data.based_on_updated_at, mode:data.mode, proposals:data.proposals};
+    $('rereadMode').textContent = data.mode === 'pending'
+      ? 'Hồ sơ đã duyệt, đã tự nhận diện thành công hoặc đã xuất: trường được chọn sẽ ở trạng thái "Bổ sung sau duyệt — Chưa kiểm tra", chưa ghi vào hồ sơ và không xuất Excel cho tới khi bạn xác nhận.'
+      : 'Hồ sơ chưa duyệt: trường được chọn được ghi vào hồ sơ và đánh dấu cần kiểm tra; duyệt hồ sơ sau khi đối chiếu.';
+    $('rereadBody').replaceChildren(...data.proposals.map((item) => {
+      const box = el('input', '', {type:'checkbox', value:item.field, 'aria-label':'Áp dụng ' + item.label});
+      const row = el('tr');
+      row.append(el('th', item.label, {scope:'row'}), el('td', 'Trống'), el('td', supplementValue(item.field, item.proposed)),
+        el('td', CONFIDENCE_LABELS[item.confidence] || item.confidence, {class:'confidence-' + item.confidence, title:item.evidence_text || ''}));
+      const cell = el('td'); cell.append(box); row.append(cell);
+      return row;
+    }));
+    $('rereadStatus').textContent = data.proposals.length ? `Có ${data.proposals.length} đề xuất cho trường đang trống.` : 'Không có đề xuất mới cho các trường đang trống.';
+    $('rereadAbsent').textContent = data.no_evidence.length ? 'Không có bằng chứng trên ảnh: ' + data.no_evidence.map((item) => item.label).join(', ') + '.' : '';
+  } catch (error) {
+    if (rereadState?.docId !== docId) return;
+    rereadState.busy = false;
+    $('rereadStatus').textContent = '';
+    $('rereadError').textContent = 'Không đọc lại được: ' + error.message;
+    $('rereadAgain').hidden = false;
+  }
+  syncRereadApply();
+}
+$('rereadBtn').addEventListener('click', () => {
+  if (!current?.id || current.revoked_at) return;
+  if (formDirty()) { notice('Có thay đổi chưa lưu. Lưu hoặc hoàn tác trước khi đọc lại thông tin còn thiếu.', true); return; }
+  rereadDialog.showModal();
+  runRereadPreview();
+});
+$('rereadAgain').addEventListener('click', runRereadPreview);
+$('cancelReread').addEventListener('click', () => rereadDialog.close());
+$('rereadBody').addEventListener('change', syncRereadApply);
+$('rereadForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const state = rereadState;
+  if (!state?.valid || state.busy || current?.id !== state.docId) return;
+  const chosen = [...$('rereadBody').querySelectorAll('input[type=checkbox]:checked')].map((box) => box.value);
+  if (!chosen.length) return;
+  const byField = Object.fromEntries(state.proposals.map((item) => [item.field, item]));
+  const body = {expected_updated_at: state.basedOn,
+    apply: Object.fromEntries(chosen.map((field) => [field, byField[field].proposed])),
+    meta: Object.fromEntries(chosen.map((field) => [field, {confidence: byField[field].confidence}]))};
+  state.busy = true; syncRereadApply();
+  try {
+    const data = await request(`/api/documents/${encodeURIComponent(state.docId)}/supplements`, {
+      method:'PATCH', headers:{'Content-Type':'application/json', 'X-OCR-Action':'confirm'}, body:JSON.stringify(body)});
+    rereadDialog.close();
+    renderDocument(data.document, {focus:false});
+    notice(data.mode === 'pending' ? `Đã lưu ${chosen.length} trường ở trạng thái chờ kiểm tra — chưa ghi vào hồ sơ, chưa xuất Excel.`
+      : `Đã ghi ${chosen.length} trường vào hồ sơ. Hồ sơ vẫn cần duyệt.`);
+    await loadHistory();
+  } catch (error) {
+    state.busy = false;
+    if (error.status === 409) {
+      // Keep the proposal table as a draft to compare; applying needs a fresh preview.
+      state.valid = false;
+      $('rereadError').textContent = error.message + ' Bảng đề xuất vẫn giữ để đối chiếu; bấm Đọc lại để lấy đề xuất mới.';
+      $('rereadAgain').hidden = false;
+    } else {
+      $('rereadError').textContent = error.message;
+    }
+    syncRereadApply();
+  }
+});
+function renderSupplements(document) {
+  const show = recordType(document) === 'NEW_EMPLOYEE' && confirmedType(document) && !document.revoked_at && Boolean(document.id);
+  const pending = show ? Object.entries(document.supplements?.pending || {}) : [];
+  $('supplementPanel').hidden = !pending.length;
+  $('supplementList').replaceChildren(...pending.map(([field, item]) => {
+    const row = el('li');
+    row.append(el('strong', (SUPPLEMENT_LABELS[field] || field) + ':'), el('span', supplementValue(field, item.value)),
+      el('small', CONFIDENCE_LABELS[item.confidence] || '', {class:'confidence-' + (item.confidence || 'REVIEW')}),
+      el('button', 'Xác nhận đã đối chiếu', {type:'button', class:'btn outline', 'data-supplement-confirm':field}),
+      el('button', 'Bỏ', {type:'button', class:'btn outline', 'data-supplement-discard':field}));
+    return row;
+  }));
+}
+$('supplementList').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-supplement-confirm],[data-supplement-discard]');
+  if (!button || !current?.id) return;
+  if (formDirty()) { notice('Có thay đổi chưa lưu. Lưu hoặc hoàn tác trước khi xác nhận bổ sung.', true); return; }
+  const field = button.dataset.supplementConfirm || button.dataset.supplementDiscard;
+  const confirming = Boolean(button.dataset.supplementConfirm);
+  const docId = current.id;
+  button.disabled = true;
+  try {
+    const data = await request(`/api/documents/${encodeURIComponent(docId)}/supplements/review`, {
+      method:'PATCH', headers:{'Content-Type':'application/json', 'X-OCR-Action':'confirm'},
+      body:JSON.stringify({expected_updated_at: current.updated_at, confirm: confirming ? [field] : [], discard: confirming ? [] : [field]})});
+    renderDocument(data.document, {focus:false});
+    notice(confirming ? `Đã xác nhận ${SUPPLEMENT_LABELS[field]} sau khi đối chiếu ảnh gốc.` : `Đã bỏ bổ sung ${SUPPLEMENT_LABELS[field]}.`);
+    await loadHistory();
+  } catch (error) {
+    notice(error.message, true);
+    if (error.status === 409) {
+      try { renderDocument((await request(`/api/documents/${encodeURIComponent(docId)}`)).document, {focus:false}); } catch { /* keep the error visible */ }
+    }
+    button.disabled = false;
+  }
+});

@@ -1458,6 +1458,81 @@ test('name mention hint stays hidden when the name needs no review',async()=>{
   assert.doesNotMatch(await page.locator('#fieldReviewInfo').textContent(),/tên gọi/);
 });
 
+test('reread preview: nothing preselected, only ticked fields are applied with the preview version',async()=>{
+  const stamp='2026-12-12T05:00:00+00:00';
+  const record={...EMPLOYEE,status:'REVIEW',updated_at:stamp,ngay_sinh:null,kinh_nghiem:null,supplements:{pending:{},applied:{}}};
+  await typedApi([record]);
+  const sent=[];
+  await page.route('**/reread-preview',route=>{sent.push(['preview',route.request().headers()['x-ocr-action']]);return route.fulfill({json:{
+    based_on_updated_at:stamp,mode:'direct',protected_fields:['ho_ten','chuc_vu','cap_bac'],no_evidence:[{field:'chuyen_nganh',label:'Chuyên ngành'}],
+    proposals:[{field:'ngay_sinh',label:'Ngày sinh',proposed:'1990-01-02',confidence:'FORMAT'},{field:'kinh_nghiem',label:'Kinh nghiệm',proposed:'8 năm 6 tháng',confidence:'REVIEW'}]}});});
+  await page.route('**/supplements',route=>{const body=route.request().postDataJSON();sent.push(['apply',body]);
+    return route.fulfill({json:{mode:'direct',document:{...record,updated_at:'2026-12-12T05:01:00+00:00',ngay_sinh:'1990-01-02',
+      supplements:{pending:{},applied:{ngay_sinh:{value:'1990-01-02',confidence:'FORMAT'}}}}}});});
+  await boot();await openResult();
+  await page.locator('#rereadBtn').click();
+  await page.waitForFunction(()=>document.querySelectorAll('#rereadBody tr').length===2);
+  assert.equal(await page.locator('#rereadBody input:checked').count(),0);
+  assert.equal(await page.locator('#applyReread').isDisabled(),true);
+  assert.match(await page.locator('#rereadAbsent').textContent(),/Chuyên ngành/);
+  assert.match(await page.locator('#rereadBody').textContent(),/02\/01\/1990.*Theo nhãn, đúng định dạng/s);
+  await page.locator('#rereadBody input[value="ngay_sinh"]').check();
+  await page.locator('#applyReread').click();
+  await page.waitForFunction(()=>!document.getElementById('rereadDialog').open);
+  const apply=sent.find(s=>s[0]==='apply')[1];
+  assert.deepEqual(apply,{expected_updated_at:stamp,apply:{ngay_sinh:'1990-01-02'},meta:{ngay_sinh:{confidence:'FORMAT'}}});
+  assert.equal(sent[0][1],'confirm');
+  assert.equal(await page.locator('#ngaySinh').inputValue(),'02/01/1990');
+  assert.equal(await page.locator('label[for="ngaySinh"]').evaluate(n=>n.classList.contains('field-uncertain')),true);
+});
+test('reread apply conflict keeps the proposal table for comparison and asks for a new preview',async()=>{
+  const record={...EMPLOYEE,status:'REVIEW',updated_at:'2026-12-12T05:00:00+00:00',kinh_nghiem:null,supplements:{pending:{},applied:{}}};
+  await typedApi([record]);
+  await page.route('**/reread-preview',route=>route.fulfill({json:{based_on_updated_at:record.updated_at,mode:'direct',no_evidence:[],
+    proposals:[{field:'kinh_nghiem',label:'Kinh nghiệm',proposed:'3 năm',confidence:'HIGH'}]}}));
+  await page.route('**/supplements',route=>route.fulfill({status:409,json:{detail:'Hồ sơ đã thay đổi sau khi đọc lại. Đề xuất không còn hợp lệ — hãy đọc lại.'}}));
+  await boot();await openResult();
+  await page.locator('#rereadBtn').click();
+  await page.locator('#rereadBody input[value="kinh_nghiem"]').check();
+  await page.locator('#applyReread').click();
+  await page.locator('#rereadError').getByText('không còn hợp lệ',{exact:false}).waitFor();
+  assert.equal(await page.locator('#rereadDialog').evaluate(n=>n.open),true);
+  assert.equal(await page.locator('#rereadBody tr').count(),1);
+  assert.equal(await page.locator('#applyReread').isDisabled(),true);
+  assert.equal(await page.locator('#rereadAgain').isVisible(),true);
+  await page.locator('#cancelReread').click();
+  assert.equal(await page.locator('#kinhNghiem').inputValue(),'');
+});
+test('pending supplement of an approved record is shown apart, not in the field, until confirmed',async()=>{
+  const record={...EMPLOYEE,status:'VERIFIED',updated_at:'2026-12-12T05:00:00+00:00',so_dien_thoai:null,
+    supplements:{pending:{so_dien_thoai:{value:'0900000000',confidence:'FORMAT'}},applied:{}}};
+  await typedApi([record]);
+  const bodies=[];
+  await page.route('**/supplements/review',route=>{bodies.push(route.request().postDataJSON());
+    return route.fulfill({json:{document:{...record,updated_at:'2026-12-12T05:02:00+00:00',so_dien_thoai:'0900000000',supplements:{pending:{},applied:{}}}}});});
+  await boot();
+  await page.getByRole('button',{name:'Mở kết quả:'}).click();
+  await page.waitForFunction(()=>!document.getElementById('supplementPanel').hidden);
+  assert.equal(await page.locator('#supplementPanel').isVisible(),true);
+  assert.match(await page.locator('#supplementPanel').textContent(),/Bổ sung sau duyệt — Chưa kiểm tra.*Số điện thoại:.*0900000000/s);
+  assert.equal(await page.locator('#dienThoai').inputValue(),'');
+  await page.locator('[data-supplement-confirm="so_dien_thoai"]').click();
+  await page.waitForFunction(()=>document.getElementById('supplementPanel').hidden);
+  assert.deepEqual(bodies[0],{expected_updated_at:record.updated_at,confirm:['so_dien_thoai'],discard:[]});
+  assert.equal(await page.locator('#dienThoai').inputValue(),'0900000000');
+});
+test('reread is blocked while the form has unsaved edits',async()=>{
+  await typedApi([{...EMPLOYEE,status:'REVIEW',updated_at:'2026-12-12T05:00:00+00:00',supplements:{pending:{},applied:{}}}]);
+  let previews=0;
+  await page.route('**/reread-preview',route=>{previews++;return route.fulfill({json:{based_on_updated_at:'x',mode:'direct',no_evidence:[],proposals:[]}});});
+  await boot();await openResult();
+  await page.locator('#hoTen').fill('Tên Đang Sửa');
+  await page.locator('#rereadBtn').click();
+  await page.locator('#notice').getByText('Có thay đổi chưa lưu',{exact:false}).waitFor();
+  assert.equal(previews,0);
+  assert.equal(await page.locator('#rereadDialog').evaluate(n=>n.open),false);
+});
+
 test('missing crop reports a recoverable error and keeps editable fields',async()=>{
   const url=`/api/documents/${EMPLOYEE.id}/information-box`;
   await typedApi([{...EMPLOYEE,information_box_url:url}]);

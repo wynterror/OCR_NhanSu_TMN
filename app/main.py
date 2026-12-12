@@ -37,6 +37,7 @@ from app.ocr import available_languages, ocr_image_details as ocr_image
 from app.parser import redact_email
 from app.storage import InvalidImage, MAX_UPLOAD_BYTES, STORAGE_ROOT, get_original_path, store_original, validate_image
 from app.upload_receipts import update_upload, upload_status
+from app import supplements
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSET_VERSION = sha256(b''.join((ROOT / 'static' / name).read_bytes() for name in ('app.js', 'style.css'))).hexdigest()[:16]
@@ -51,7 +52,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title='OCR Workspace', version='0.6.9', lifespan=lifespan)
+app = FastAPI(title='OCR Workspace', version='0.6.10', lifespan=lifespan)
 app.mount('/static', StaticFiles(directory=ROOT / 'static'), name='static')
 app.include_router(permanent_delete_router)
 
@@ -136,6 +137,9 @@ def as_record(d: Document, *, light: bool = False) -> dict:
         # Kiêm nhiệm: which fields the reviewer should compare with the original.
         'field_review': (d.ocr_json or {}).get('field_review') if d.document_type == CONCURRENT else None,
         'exported_at': d.exported_at.isoformat() if d.exported_at else None,
+        # Re-read supplements: 'pending' values are NOT in the business fields (never exported
+        # or copied) until confirmed; 'applied' marks values written to a not-yet-approved record.
+        'supplements': supplements.state(d) if employee else None,
         # Optimistic concurrency token for edits, and "OCR engine failed" marker.
         'updated_at': d.updated_at.isoformat() if d.updated_at else None,
         'ocr_failed': bool((d.ocr_json or {}).get('ocr_failed')),
@@ -447,7 +451,8 @@ def get_document(doc_id: uuid.UUID):
         if not record:
             raise HTTPException(404, detail='Không tìm thấy Quyết định.')
         return {'document': {**as_record(record), 'lifecycle_history': lifecycle_history(session, record.id),
-                             'grade_history': grade_history(session, record.id)}}
+                             'grade_history': grade_history(session, record.id),
+                             'supplement_history': supplements.history(session, record.id)}}
 
 
 @app.get('/api/documents/{doc_id}/image')
@@ -742,9 +747,97 @@ def update_document(doc_id: uuid.UUID, changes: UpdateFields):
         else:
             # "Save changes" only: never approves; keeps an accepted status while complete.
             record.status = previous_status if complete and previous_status in ('SUCCESS', 'VERIFIED') else 'REVIEW'
+        if record.document_type == NEW_EMPLOYEE:
+            # A typed value supersedes a pending supplement; approval clears "chưa kiểm tra" markers.
+            supplements.after_edit(session, record, set(values), verified=bool(changes.verify) and record.status == 'VERIFIED')
         session.commit()
         session.refresh(record)
         return {'document': {**as_record(record), 'lifecycle_history': lifecycle_history(session, record.id)}}
+
+
+class SupplementApply(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    expected_updated_at: datetime
+    apply: dict[str, str]
+    meta: dict[str, dict[str, str]] = {}
+
+
+class SupplementReview(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    expected_updated_at: datetime
+    confirm: list[str] = []
+    discard: list[str] = []
+
+
+def supplement_target(session, doc_id, *, lock):
+    query = select(Document).where(Document.id == doc_id)
+    record = session.scalar(query.with_for_update() if lock else query)
+    if not record:
+        raise HTTPException(404, detail='Không tìm thấy hồ sơ.')
+    if record.revoked_at is not None:
+        raise HTTPException(409, detail='Hồ sơ đã thu hồi. Khôi phục trước khi bổ sung.')
+    if record.document_type != NEW_EMPLOYEE or record.classification_status != 'CONFIRMED':
+        raise HTTPException(409, detail='Đọc lại thông tin còn thiếu chỉ dành cho hồ sơ Nhân viên mới đã xác định loại.')
+    return record
+
+
+def supplement_response(session, record, **extra):
+    return {'document': {**as_record(record), 'lifecycle_history': lifecycle_history(session, record.id),
+                         'grade_history': grade_history(session, record.id),
+                         'supplement_history': supplements.history(session, record.id)}, **extra}
+
+
+@app.post('/api/documents/{doc_id}/reread-preview', dependencies=[Depends(require_lifecycle_confirmation)])
+async def reread_preview(doc_id: uuid.UUID):
+    """OCR the stored original again and propose values for empty fields. Writes nothing."""
+    with SessionLocal() as session:
+        record = supplement_target(session, doc_id, lock=False)
+        path = get_original_path(record.image_path)
+    if not path.is_file():
+        raise HTTPException(404, detail='Không tìm thấy ảnh gốc.')
+    _, result, _, _ = await run_in_threadpool(recognize, path.read_bytes(), manual_type=NEW_EMPLOYEE)
+    with SessionLocal() as session:
+        record = supplement_target(session, doc_id, lock=False)
+        proposals, absent = supplements.build_proposals(record, result)
+        return {'document_id': str(record.id), 'based_on_updated_at': record.updated_at.isoformat(),
+                'mode': supplements.mode_for(record), 'proposals': proposals, 'no_evidence': absent,
+                'protected_fields': ['ho_ten', 'chuc_vu', 'cap_bac'],
+                'extractor_version': (result.metrics or {}).get('extractor_version'),
+                'ocr_ms': (result.metrics or {}).get('total_processing_ms')}
+
+
+@app.patch('/api/documents/{doc_id}/supplements', dependencies=[Depends(require_lifecycle_confirmation)])
+def apply_supplements(doc_id: uuid.UUID, payload: SupplementApply):
+    with SessionLocal() as session:
+        record = supplement_target(session, doc_id, lock=True)
+        if payload.expected_updated_at != record.updated_at:
+            raise HTTPException(409, detail='Hồ sơ đã thay đổi sau khi đọc lại. Đề xuất không còn hợp lệ — hãy đọc lại.')
+        try:
+            mode = supplements.apply(session, record, payload.apply, payload.meta)
+        except supplements.SupplementConflict as exc:
+            raise HTTPException(409, detail=str(exc)) from exc
+        except supplements.SupplementError as exc:
+            raise HTTPException(422, detail=str(exc)) from exc
+        session.commit()
+        session.refresh(record)
+        return supplement_response(session, record, mode=mode, applied=sorted(payload.apply))
+
+
+@app.patch('/api/documents/{doc_id}/supplements/review', dependencies=[Depends(require_lifecycle_confirmation)])
+def review_supplements(doc_id: uuid.UUID, payload: SupplementReview):
+    with SessionLocal() as session:
+        record = supplement_target(session, doc_id, lock=True)
+        if payload.expected_updated_at != record.updated_at:
+            raise HTTPException(409, detail='Hồ sơ vừa được thay đổi ở nơi khác. Tải lại trước khi xác nhận.')
+        try:
+            supplements.review(session, record, payload.confirm, payload.discard)
+        except supplements.SupplementConflict as exc:
+            raise HTTPException(409, detail=str(exc)) from exc
+        except supplements.SupplementError as exc:
+            raise HTTPException(422, detail=str(exc)) from exc
+        session.commit()
+        session.refresh(record)
+        return supplement_response(session, record)
 
 
 class RevokeRequest(BaseModel):

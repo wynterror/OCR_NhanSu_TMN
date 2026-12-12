@@ -253,6 +253,11 @@ def main():
                 if connection.execute("SELECT count(*) FROM document_export_batches WHERE workbook IS NOT NULL AND (workbook_sha256 IS NULL OR encode(sha256(workbook),'hex') <> workbook_sha256)").fetchone()[0]:
                     raise RuntimeError('Export snapshot does not match its checksum')
                 report['export_snapshot_migration_passed'] = True
+                # Migration 12: field supplement audit table (new, empty for restored data).
+                if connection.execute('SELECT count(*) FROM ocr_schema_migrations WHERE version=12').fetchone()[0] != 1 \
+                        or connection.execute("SELECT to_regclass('public.document_field_events') IS NOT NULL").fetchone()[0] is not True:
+                    raise RuntimeError('Field-supplement audit migration missing')
+                report['field_supplement_migration_passed'] = True
             report['pg17_migration_passed'] = True
         finally:
             test_engine.dispose()

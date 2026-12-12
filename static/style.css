@@ -226,6 +226,18 @@ footer {max-width:1440px;margin:auto;padding:16px 0 24px;font-size:10px;color:va
 .exported-mark {display:block;font-size:11px;color:#147D64;}
 .btn[aria-busy="true"] {cursor:progress;opacity:.75;}
 .grade-batch-dialog {width:min(880px,calc(100% - 24px));}
+.reread-dialog {width:min(920px,calc(100% - 24px));}
+.reread-wrap {max-height:50dvh;margin:8px 0;}
+.reread-wrap td,.reread-wrap th {padding:8px 10px;font-size:12px;text-align:left;vertical-align:top;}
+.reread-wrap tr:has(input:checked) {background:#EAF6FB;}
+.confidence-HIGH {color:#1d6b3a;font-weight:600;}
+.confidence-FORMAT {color:#365168;}
+.confidence-REVIEW {color:#8a4b00;font-weight:600;}
+.supplement-panel {border:1px solid #E7B66A;background:#FFF8EC;border-radius:10px;padding:12px 14px;margin:0 0 14px;}
+.supplement-panel h4 {margin:0 0 4px;font-size:13px;color:#8a4b00;}
+.supplement-panel ul {list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px;}
+.supplement-panel li {display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;}
+.supplement-panel li .btn {min-height:30px;padding:2px 10px;}
 .grade-batch-wrap {max-height:50dvh;margin:8px 0;}
 .grade-batch-wrap td,.grade-batch-wrap th {padding:8px 10px;font-size:12px;text-align:left;vertical-align:middle;}
 .grade-batch-wrap tr:has(input:checked) {background:#EAF6FB;}

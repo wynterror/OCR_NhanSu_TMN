@@ -1,6 +1,21 @@
 # Session handoff — OCR Quyết định điều chuyển nhân sự
 
-## Checkpoint mới nhất — 2026-12-12, v0.6.9 Nhân viên mới `DEPLOYMENT SUCCESS`
+## Checkpoint mới nhất — 2026-12-12, v0.6.10 Phase 1 Đọc lại thông tin còn thiếu `DEPLOYMENT SUCCESS`
+
+- LAN chạy image `766a4e579cb3` (v0.6.10), migration 12. Rollout `.cache/rollout-20261212-144619-692203aa`;
+  rollback image `ocr-quyet-dinh:before-revocation-20261212-144619-692203aa` (về v0.6.9, đã kiểm boot trên DB migration 12). Backup
+  `.cache/deployment-backup-20261212T073627Z-b7c97471`; READY `.cache/deployment-readiness-20261212-144224-a26e0fca.json`.
+- Kiểm chứng: `verify_system.py` 496/0; frontend 87/87 Edge + Chrome; e2e PG17 cô lập `.cache/v0610-reread/e2e_qa.py`
+  PASS (21 hồ sơ lịch sử, 104 đề xuất: 7 khớp 3 lượt đọc, 43 theo nhãn, 54 cần đối chiếu; trên hồ sơ có nhãn 54 đúng,
+  0 sai ở mức tin cậy cao, 16 sai đều "cần đối chiếu"; áp dụng 21 trường được chọn: 18 chờ kiểm tra, 3 ghi trực
+  tiếp; preview không ghi DB; Excel/snapshot/dấu xuất không đổi; 409 cho preview cũ và hai người duyệt; trường
+  bảo vệ bị từ chối); export QA PASS; browser acceptance PASS, 0 lỗi console; proof `.cache/v0610-candidate-proof.json`.
+- Production sau triển khai: fingerprint trước = sau (75 hồ sơ, 49 dấu xuất, lifecycle 1 do người dùng thu hồi
+  trước triển khai); 0 sự kiện bổ sung, 0 hồ sơ có bổ sung — không backfill tự động.
+- Kế tiếp (người dùng đã định hướng): nghiên cứu OCR chữ nghệ thuật (ONNX hoặc Tesseract fine-tuning), chỉ tích
+  hợp khi có benchmark độc lập. Repository GitHub vẫn PUBLIC: không đưa dữ liệu nhân sự mới lên.
+
+## Checkpoint trước — 2026-12-12, v0.6.9 Nhân viên mới `DEPLOYMENT SUCCESS`
 
 - LAN chạy image `39403b026829` (v0.6.9), migration 11. Rollout `.cache/rollout-20261212-112217-420cb174`;
   rollback image `ocr-quyet-dinh:before-revocation-20261212-112217-420cb174` (về v0.6.8). Backup `.cache/deployment-backup-20261212T040910Z-74e0caf4`; READY

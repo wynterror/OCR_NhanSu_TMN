@@ -76,7 +76,7 @@ try:
   except Exception:
    if time.monotonic()>deadline:raise RuntimeError('Private app health timeout')
    time.sleep(.3)
- assert health['version']=='0.6.9' and health['ocr_runtime']['verified']
+ assert health['version']=='0.6.10' and health['ocr_runtime']['verified']
  result['ocr_runtime_fingerprint']=health['ocr_runtime']['fingerprint']
  transfer=fixture(False);welcome=fixture(True)
  first=upload(transfer)['document'];second=upload(welcome)['document']

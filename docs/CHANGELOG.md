@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-12 — v0.6.10 Phase 1: Đọc lại thông tin còn thiếu (xem trước, chọn từng trường)
+
+- Đã triển khai lên LAN; migration 12 chạy khi khởi động; hậu kiểm chỉ đọc PASS; không tự bổ sung hồ sơ nào.
+- `POST /api/documents/{id}/reread-preview`: OCR lại ảnh gốc, chỉ đề xuất cho trường đang trống (ngày gia nhập,
+  ngày sinh, chuyên ngành, kinh nghiệm, công tác tại, ngày bắt đầu công tác, SĐT); không bao giờ đề xuất họ tên,
+  chức vụ, cấp bậc; trả độ tin cậy (khớp 3 lượt đọc / theo nhãn đúng định dạng / cần đối chiếu), phương pháp,
+  văn bản bằng chứng, cảnh báo, mốc `updated_at`. Không ghi database.
+- `PATCH /api/documents/{id}/supplements` (bắt buộc `expected_updated_at`): chỉ trường được chọn và còn trống.
+  Hồ sơ chưa duyệt → ghi vào trường, đánh dấu chưa kiểm tra tới khi duyệt. Hồ sơ đã duyệt/SUCCESS/đã xuất →
+  giữ ở trạng thái chờ trong evidence JSON, KHÔNG ghi vào trường nghiệp vụ nên không vào Excel/Copy/snapshot.
+- `PATCH /api/documents/{id}/supplements/review`: xác nhận (ghi vào trường) hoặc bỏ từng bổ sung chờ;
+  không đổi VERIFIED, cấp bậc, dấu EXPORTED. Sửa tay một trường thay thế bổ sung chờ của trường đó.
+- Migration 12: bảng audit `document_field_events` (applied/pending/confirmed/discarded/superseded),
+  khóa ngoại ON DELETE CASCADE để xóa vĩnh viễn vẫn chạy khi rollback về v0.6.9.
+- Giao diện: nút "Đọc lại thông tin còn thiếu", bảng Trường | Giá trị hiện tại | OCR đề xuất | Độ tin cậy | Chọn
+  áp dụng (không chọn sẵn); 409 giữ bảng để đối chiếu; khung "Bổ sung sau duyệt — Chưa kiểm tra".
+- Test: `tests/test_supplements.py` (8), integration mới, frontend +4.
+
 ## 2026-12-12 — v0.6.9: Nhân viên mới — bỏ nhiễu cuối dòng, kinh nghiệm dạng câu, gợi ý tên gọi
 
 - Đã triển khai riêng service app lên LAN (không migration), hậu kiểm chỉ đọc PASS, fingerprint trước = sau.

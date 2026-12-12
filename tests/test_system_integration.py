@@ -579,7 +579,7 @@ def test_additive_migration_preserves_populated_legacy_schema_and_is_atomic(syst
         assert inspect(isolated).has_table('document_lifecycle_events')
         with isolated.connect() as connection:
             assert dict(connection.execute(select(legacy)).one()._mapping) == before
-            assert connection.scalar(text('SELECT count(*) FROM ocr_schema_migrations')) == 11
+            assert connection.scalar(text('SELECT count(*) FROM ocr_schema_migrations')) == 12
             assert inspect(isolated).has_table('document_permanent_deletions')
             assert inspect(isolated).has_table('document_deletion_batches')
             assert connection.execute(text('SELECT revoked_at, revoked_reason, revoked_by FROM documents')).one() == (None, None, None)
@@ -779,7 +779,7 @@ def test_migration_two_preserves_v1_fields_and_audit_backfills_only_evidence(sys
             assert dict(conn.execute(select(legacy).where(legacy.c.id == values['id'])).one()._mapping) == values
             assert conn.execute(text('SELECT document_type,classification_status FROM documents WHERE id=:id'), {'id':values['id']}).one() == ('TRANSFER_DECISION','CONFIRMED')
             assert conn.execute(text('SELECT document_type,classification_status FROM documents WHERE id=:id'), {'id':unknown['id']}).one() == ('UNKNOWN','REVIEW')
-            assert conn.scalar(text('SELECT count(*) FROM ocr_schema_migrations')) == 11
+            assert conn.scalar(text('SELECT count(*) FROM ocr_schema_migrations')) == 12
             # Migration 7 adds nullable Kiêm nhiệm columns without touching legacy rows.
             assert conn.execute(text('SELECT chuc_vu_kiem_nhiem, cong_trinh_kiem_nhiem FROM documents WHERE id=:id'), {'id':values['id']}).one() == (None, None)
             # Migration 10 adds nullable employee biography columns; nothing is backfilled.
@@ -1813,6 +1813,114 @@ def test_export_new_marks_only_new_records_and_keeps_data(system, synthetic_imag
     assert {a['snapshot']['ho_ten'], b['snapshot']['ho_ten'], c['snapshot']['ho_ten']} <= set(all_names)
     everything.close()
     assert client.get(f"/api/documents/{a['id']}").status_code == 200
+
+
+def test_reread_preview_writes_nothing_and_supplements_respect_review_state(system, synthetic_image, monkeypatch):
+    """v0.6.10: preview → selective apply; approved/exported records keep values pending until confirmed."""
+    import hashlib
+    import openpyxl
+    from sqlalchemy import text
+    from app.new_employee_extractor import EmployeeOutput
+    from app.ocr import OCRResult
+    client = system['client']
+    assert client.post('/api/exports', headers=CONFIRM).status_code in (200, 409)  # nothing new pending
+    name = '__REREAD_' + uuid4().hex[:8] + '__'
+    source = f'CHÀO MỪNG NHÂN SỰ MỚI\nANH: {name}\nChức vụ: Chỉ huy trưởng'
+    monkeypatch.setattr(system['main'], 'ocr_image', lambda image: OCRResult(source, 95, [], 'vie+eng', 3, .1, 1))
+    core = {'ho_ten': name, 'chuc_vu': 'Chỉ huy trưởng', 'ngay_gia_nhap': '2026-12-01'}
+    bio = {'ngay_sinh': '1990-01-02', 'chuyen_nganh': 'Kỹ thuật Giả Lập', 'kinh_nghiem': '8 năm 6 tháng',
+           'cong_trinh_hien_tai': 'Dự án Giả Lập - 2026', 'ngay_bat_dau_cong_tac': '2026-11-18', 'so_dien_thoai': '0900000000'}
+    reading = {'fields': {**core, **dict.fromkeys(bio)}}
+    def extract(image, general):
+        evidence = {'region': {'bbox': [0, 0, 200, 90], 'is_verified': True}, 'roi_ocr_passes': 2, 'roi_ms': 10,
+                    'field_review': {'ho_ten': True, 'kinh_nghiem': True},
+                    'profile': {'fields': {'cong_trinh_hien_tai': {'agreed': True, 'method': 'label', 'reads': {'general': bio['cong_trinh_hien_tai']}}}}}
+        return EmployeeOutput(dict(reading['fields']), ['Cần đối chiếu họ tên với ảnh gốc.'], 'REVIEW', source), evidence
+    monkeypatch.setattr('app.employee_roi_ocr.extract_employee_image', extract)
+    upload = lambda tag: client.post('/api/documents', files={'file': (tag + '.png', synthetic_image + tag.encode() + uuid4().hex.encode(), 'image/png')}).json()['document']
+    draft = upload('reread-draft')
+    endpoint = '/api/documents/' + draft['id']
+    assert draft['status'] == 'REVIEW' and not any(draft[k] for k in bio)
+    # Later OCR of the same original reads the biography (e.g. a newer extractor).
+    reading['fields'] = {**core, 'ho_ten': 'Tên Khác Hẳn', 'chuc_vu': 'Chức Khác', **bio}
+    def snapshot(doc_id):
+        with system['db'].engine.connect() as conn:
+            row = conn.execute(text('SELECT updated_at, ocr_json::text, ho_ten, chuc_vu, cap_bac, ngay_sinh, so_dien_thoai FROM documents WHERE id=:i'), {'i': doc_id}).one()
+            events = conn.scalar(text('SELECT count(*) FROM document_field_events WHERE document_id=:i'), {'i': doc_id})
+        return tuple(row), events
+    before = snapshot(draft['id'])
+    assert client.post(endpoint + '/reread-preview').status_code == 403  # same-origin confirmation required
+    preview = client.post(endpoint + '/reread-preview', headers=CONFIRM).json()
+    assert snapshot(draft['id']) == before  # preview wrote nothing
+    proposed = {p['field']: p for p in preview['proposals']}
+    assert set(proposed) == set(bio) and preview['mode'] == 'direct'
+    assert not {'ho_ten', 'chuc_vu', 'cap_bac'} & set(proposed)
+    assert proposed['cong_trinh_hien_tai']['confidence'] == 'HIGH' and proposed['kinh_nghiem']['confidence'] == 'REVIEW'
+    stamp = preview['based_on_updated_at']
+    # Someone edits the record after the preview: the preview is no longer valid.
+    name = name + ' Sửa'  # a real change bumps the record version
+    edited = client.patch(endpoint, json={'chuc_vu': 'Chỉ huy trưởng', 'ho_ten': name, 'verify': False}).json()['document']
+    assert edited['updated_at'] != stamp
+    stale = client.patch(endpoint + '/supplements', headers=CONFIRM, json={'expected_updated_at': stamp, 'apply': {'ngay_sinh': bio['ngay_sinh']}})
+    assert stale.status_code == 409 and snapshot(draft['id'])[1] == 0
+    assert client.patch(endpoint + '/supplements', headers=CONFIRM, json={'expected_updated_at': edited['updated_at'], 'apply': {'ho_ten': 'X'}}).status_code == 422
+    applied = client.patch(endpoint + '/supplements', headers=CONFIRM, json={
+        'expected_updated_at': edited['updated_at'], 'apply': {'ngay_sinh': bio['ngay_sinh'], 'kinh_nghiem': bio['kinh_nghiem']},
+        'meta': {'kinh_nghiem': {'confidence': 'REVIEW'}}})
+    doc = applied.json()['document']
+    assert applied.status_code == 200 and applied.json()['mode'] == 'direct'
+    assert doc['ngay_sinh'] == bio['ngay_sinh'] and doc['kinh_nghiem'] == bio['kinh_nghiem'] and doc['status'] == 'REVIEW'
+    assert doc['cong_trinh_hien_tai'] is None and doc['ho_ten'] == name and doc['chuc_vu'] == 'Chỉ huy trưởng'
+    assert set(doc['supplements']['applied']) == {'ngay_sinh', 'kinh_nghiem'}
+    assert [(e['action'], e['field']) for e in doc['supplement_history']] and snapshot(draft['id'])[1] == 2
+    again = client.patch(endpoint + '/supplements', headers=CONFIRM, json={'expected_updated_at': doc['updated_at'], 'apply': {'ngay_sinh': '1991-01-01'}})
+    assert again.status_code == 409  # never overwrites a filled field
+    approved = client.patch(endpoint, json={'verify': True, 'expected_updated_at': doc['updated_at'],
+                                            'grade': {'cap_bac': '2D', 'confirm': 'manual'}}).json()['document']
+    assert approved['status'] == 'VERIFIED' and approved['supplements']['applied'] == {}
+
+    # An approved and exported record: values stay pending, out of Excel and snapshots.
+    reading['fields'] = {**core, **dict.fromkeys(bio)}
+    accepted = upload('reread-exported')
+    accepted_endpoint = '/api/documents/' + accepted['id']
+    accepted = client.patch(accepted_endpoint, json={'verify': True, 'grade': {'cap_bac': '2D', 'confirm': 'manual'}}).json()['document']
+    exported = client.post('/api/exports', headers=CONFIRM)
+    assert exported.status_code == 200
+    batch_id, original_file = exported.headers['X-OCR-Export-Batch'], exported.content
+    with system['db'].engine.connect() as conn:
+        marks = conn.execute(text('SELECT exported_at, export_batch_id, status, cap_bac, grade_status FROM documents WHERE id=:i'), {'i': accepted['id']}).one()
+    reading['fields'] = {**core, **bio}
+    current_doc = client.get(accepted_endpoint).json()['document']
+    preview = client.post(accepted_endpoint + '/reread-preview', headers=CONFIRM).json()
+    assert preview['mode'] == 'pending'
+    pending = client.patch(accepted_endpoint + '/supplements', headers=CONFIRM, json={
+        'expected_updated_at': preview['based_on_updated_at'], 'apply': {'so_dien_thoai': bio['so_dien_thoai'], 'chuyen_nganh': bio['chuyen_nganh']}}).json()
+    doc = pending['document']
+    assert pending['mode'] == 'pending' and doc['so_dien_thoai'] is None and doc['chuyen_nganh'] is None
+    assert set(doc['supplements']['pending']) == {'so_dien_thoai', 'chuyen_nganh'}
+    book = openpyxl.load_workbook(BytesIO(client.get('/api/export.xlsx?q=' + name).content))
+    rows = [[c.value for c in r] for r in book['Nhân viên mới'].iter_rows(min_row=2)]
+    book.close()
+    assert [c.value for c in openpyxl.load_workbook(BytesIO(client.get('/api/export.xlsx?q=' + name).content))['Nhân viên mới'][1]][-1] == 'SỐ ĐIỆN THOẠI'
+    assert not any(bio['so_dien_thoai'] in str(v or '') or bio['chuyen_nganh'] in str(v or '') for r in rows for v in r)
+    assert client.get(f'/api/exports/{batch_id}.xlsx').content == original_file
+    assert client.post('/api/exports', headers=CONFIRM).status_code == 409  # not "new" again
+    reviewed = client.patch(accepted_endpoint + '/supplements/review', headers=CONFIRM, json={
+        'expected_updated_at': doc['updated_at'], 'confirm': ['so_dien_thoai'], 'discard': ['chuyen_nganh']}).json()['document']
+    assert reviewed['so_dien_thoai'] == bio['so_dien_thoai'] and reviewed['chuyen_nganh'] is None
+    assert reviewed['status'] == 'VERIFIED' and reviewed['supplements']['pending'] == {}
+    with system['db'].engine.connect() as conn:
+        assert conn.execute(text('SELECT exported_at, export_batch_id, status, cap_bac, grade_status FROM documents WHERE id=:i'), {'i': accepted['id']}).one() == marks
+        actions = [r[0] for r in conn.execute(text('SELECT action FROM document_field_events WHERE document_id=:i ORDER BY created_at, action'), {'i': accepted['id']})]
+    assert sorted(actions) == ['supplement_confirmed', 'supplement_discarded', 'supplement_pending', 'supplement_pending']
+    assert client.get(f'/api/exports/{batch_id}.xlsx').content == original_file
+    assert client.patch(accepted_endpoint + '/supplements/review', headers=CONFIRM, json={
+        'expected_updated_at': current_doc['updated_at'], 'confirm': ['so_dien_thoai']}).status_code == 409
+    # Permanent deletion still works with audit rows present (cascade).
+    revoked = revoke(system, accepted).json()['document']
+    assert permanent_request(system, accepted['id'], revoked['revoked_at']).status_code == 200
+    with system['db'].engine.connect() as conn:
+        assert conn.scalar(text('SELECT count(*) FROM document_field_events WHERE document_id=:i'), {'i': accepted['id']}) == 0
 
 
 def test_export_snapshot_is_the_exact_file_and_legacy_batches_are_labelled_reconstructions(system, synthetic_image):

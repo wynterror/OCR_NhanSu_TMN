@@ -139,3 +139,20 @@ def initialize_schema(engine, metadata):
             connection.execute(text('''CREATE TRIGGER ocr_export_snapshot_immutable BEFORE UPDATE ON document_export_batches
                 FOR EACH ROW EXECUTE FUNCTION ocr_export_snapshot_immutable()'''))
             connection.execute(text('INSERT INTO ocr_schema_migrations (version) VALUES (11)'))
+        if not connection.scalar(text('SELECT 1 FROM ocr_schema_migrations WHERE version = 12')):
+            # Audit for fields supplemented by re-reading the original. New table only;
+            # existing rows untouched. CASCADE keeps permanent deletion working on rollback.
+            connection.execute(text('''CREATE TABLE IF NOT EXISTS document_field_events (
+                id UUID PRIMARY KEY,
+                document_id UUID NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+                action VARCHAR(32) NOT NULL,
+                field VARCHAR(40) NOT NULL,
+                previous TEXT,
+                current TEXT,
+                detail JSONB NOT NULL DEFAULT '{}'::jsonb,
+                actor_id VARCHAR(250),
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                CONSTRAINT ck_field_event_action CHECK (action IN ('supplement_applied', 'supplement_pending',
+                    'supplement_confirmed', 'supplement_discarded', 'supplement_superseded')))'''))
+            connection.execute(text('CREATE INDEX IF NOT EXISTS ix_field_events_document_time ON document_field_events (document_id, created_at)'))
+            connection.execute(text('INSERT INTO ocr_schema_migrations (version) VALUES (12)'))
