@@ -1,0 +1,20 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+storage/images/**
+!storage/images/.gitkeep
+*.log
+
+# Local runtime/debug artifacts; retain only the directory placeholder.
+/logs/*
+!/logs/.gitkeep
+/.cache/
+/Data/
+
+# Release backup (v0.6.8): personnel data is committed only as encrypted archives
+# under backup/. Plaintext copies and decryption keys never enter Git.
+*.key
+*.tar
+!backup/**/*.tar.gpg
+.cache/release-*-staging/

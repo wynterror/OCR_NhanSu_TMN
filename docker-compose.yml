@@ -1,0 +1,35 @@
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ocr_decisions}
+      POSTGRES_USER: ${POSTGRES_USER:-ocr_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (never commit it)}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ocr_user}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (never commit it)}@db:5432/${POSTGRES_DB:-ocr_decisions}
+      STORAGE_DIR: /app/storage
+    ports:
+      - "0.0.0.0:8001:8000"
+    volumes:
+      - ./storage:/app/storage
+
+volumes:
+  pg_data:

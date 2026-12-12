@@ -1,0 +1,3 @@
+backup/**/*.gpg binary
+backup/**/SHA256SUMS text eol=lf
+backup/**/MANIFEST.json text eol=lf

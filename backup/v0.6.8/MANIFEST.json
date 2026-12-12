@@ -1,0 +1,55 @@
+{
+ "release": "v0.6.8",
+ "created_utc": "2026-12-12",
+ "production_image": "sha256:0effecadb47d3a961ab4c97f3e3a840fd67d539692da35279eb6d4eed541e693",
+ "encryption": {
+  "tool": "GnuPG symmetric",
+  "cipher": "AES256",
+  "s2k": "iterated+salted SHA512, count 65011712",
+  "integrity": "MDC",
+  "key": "NOT IN GIT. Passphrase file ocr-workspace-v0.6.8-backup.key kept by the owner outside the repository (see docs/BACKUP_RESTORE.md)."
+ },
+ "database": {
+  "document_count": 72,
+  "storage_file_count": 73,
+  "database_dump_sha256": "2a6090e8c401572e33ff23f6e2fc021f74830f41c1400afc0367441e3e1a4805",
+  "verified": "restored into an isolated PostgreSQL 17 with all 11 migrations, 0 errors (scripts/verify_postgres17_backup.py)"
+ },
+ "archives": [
+  {
+   "file": "database-and-originals.tar.gpg",
+   "description": "PostgreSQL 17 custom-format dump (pg_dump, read-only) + all original images (storage) + backup manifests, production v0.6.8, 2026-12-12",
+   "encrypted_bytes": 66130019,
+   "encrypted_sha256": "744bf8c0e501c64cc5d824ae8849687708ba690c97d1c56ec210f14cf1441081",
+   "plaintext_tar_bytes": 66129920,
+   "plaintext_tar_sha256": "ccb0e6fa3357df68dc7a1b8b13e25f1ed3107649fababb60f6c1ceb81fea534d",
+   "files": 79
+  },
+  {
+   "file": "data-samples.tar.gpg",
+   "description": "Data/: reference posters and decision images used as OCR samples (personnel data)",
+   "encrypted_bytes": 7086169,
+   "encrypted_sha256": "3de7cd60aa7ab0c252268bd8eb820aeeb45ee581b2c694035d35ba27deac0f65",
+   "plaintext_tar_bytes": 7086080,
+   "plaintext_tar_sha256": "8a403c69cf96d8eb6f6092343e22b9638177692e4c9243972455749572775987",
+   "files": 17
+  },
+  {
+   "file": "qa-evidence.tar.gpg",
+   "description": "Curated .cache: QA harness scripts, benchmark results, private ground-truth labels, READY/proof/rollback/rollout/postcheck reports. Excludes image copies, disposable PG test clusters and superseded backups.",
+   "encrypted_bytes": 25845848,
+   "encrypted_sha256": "7d8f4c41a266a6210528387af26fdff642ae33249a5cfc6716c863c1301720ed",
+   "plaintext_tar_bytes": 25845760,
+   "plaintext_tar_sha256": "1bf16a6d6cabe54157c3f942ef55210f90a0c343aa15b2a5388665ff56122af4",
+   "files": 1991
+  }
+ ],
+ "not_in_repository": [
+  ".venv (recreate from requirements*.txt)",
+  ".cache/system-verification-* (disposable test clusters, ~4.2 GB)",
+  ".cache/deployment-backup-* older than 2026-12-12 (superseded, kept locally)",
+  ".cache grade-browser/candidate run directories with image copies (duplicates)",
+  "Docker images incl. rollback tags (rebuild from Dockerfile; rollback tags stay in local Docker)",
+  "PostgreSQL volume pg_data (restore from the dump instead)"
+ ]
+}

@@ -1,0 +1,15 @@
+.env
+.env.*
+.cache/
+.git/
+.agents/
+.codex/
+.venv/
+node_modules/
+storage/
+Data/
+logs/
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+*.log

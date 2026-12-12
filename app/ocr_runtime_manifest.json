@@ -1,0 +1,19 @@
+{
+  "tesseract": "tesseract 5.3.0",
+  "leptonica": "leptonica-1.82.0",
+  "pillow": "12.3.0",
+  "pytesseract": "0.3.13",
+  "models": {
+    "general": {
+      "vie": "79df64caf7bcfb2a27df5042ecb6121e196eada34da774956995747636d5bfa1",
+      "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+    },
+    "employee": {
+      "vie": "164d9bed7e5a6444586d39434cc1adf4df976cfe23cffd6468e444c94703640a",
+      "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+    },
+    "fast": {
+      "vie": "79df64caf7bcfb2a27df5042ecb6121e196eada34da774956995747636d5bfa1"
+    }
+  }
+}

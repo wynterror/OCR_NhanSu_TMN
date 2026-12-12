@@ -1,0 +1,10 @@
+{
+  "name": "ocr-quyet-dinh-frontend",
+  "private": true,
+  "scripts": {
+    "test:frontend": "node --test tests/frontend.test.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.62.1"
+  }
+}

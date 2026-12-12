@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OCR Workspace | Quản lý hồ sơ nhân sự</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#uploadTitle">Chuyển đến tải ảnh</a>
+<aside class="sidebar">
+  <a class="workspace-brand" href="#uploadCard"><span aria-hidden="true">▣</span><strong>OCR Workspace<small>QUẢN LÝ NHÂN SỰ</small></strong></a>
+  <nav aria-label="Điều hướng chính"><a href="#uploadCard" aria-label="OCR tài liệu" aria-current="page">⇧ <span>OCR tài liệu</span></a><a href="#classificationCard" aria-label="Phân loại tài liệu">◫ <span>Phân loại tài liệu</span></a><a href="#resultCard" aria-label="Kết quả nhận diện">▤ <span>Kết quả nhận diện</span></a><a href="#historyCard" aria-label="Lịch sử hồ sơ">☷ <span>Lịch sử hồ sơ</span></a></nav>
+  <div class="sidebar-note"><strong>Không gian nội bộ</strong><p>Ảnh gốc được bảo toàn.<br>Chưa có đăng nhập người dùng.</p></div>
+</aside>
+<div class="shell">
+<header class="topbar" id="overview"><div class="brand"><small>KHÔNG GIAN LÀM VIỆC</small><h1>OCR tài liệu nhân sự</h1></div><div class="header-actions"><div id="health" class="pill" role="status">● Đang kiểm tra hệ thống</div><details class="header-statistics"><summary>Thống kê hồ sơ</summary><div class="statistics" aria-label="Toàn bộ tài liệu đã lưu"><article><span>Tổng hồ sơ</span><strong id="statTotal">—</strong></article><article><span>Điều chuyển</span><strong id="statTransfer">—</strong></article><article><span>Nhân viên mới</span><strong id="statEmployee">—</strong></article><article><span>Đã thu hồi</span><strong id="statRevoked">—</strong></article><p>Gồm hồ sơ nháp và các trạng thái hiệu lực.</p></div></details></div></header>
+<main id="workspace" data-workflow-state="EMPTY">
+<ol class="workflow-steps" aria-label="Quy trình xử lý"><li aria-current="step"><span>01</span>Tải ảnh</li><li><span>02</span>Phân loại</li><li><span>03</span>Kiểm tra &amp; lưu</li><li><span>04</span>Tra cứu</li></ol>
+<div id="notice" class="notice" role="status" aria-atomic="true"></div>
+
+<section class="card upload-card" id="uploadCard" data-step="01" aria-labelledby="uploadTitle">
+  <div class="card-title"><h2 id="uploadTitle" tabindex="-1"><b>01</b> Tải ảnh tài liệu</h2><span class="hint">PNG · JPG · WEBP · BMP · TIFF</span></div>
+  <div class="upload-layout"><div>
+    <div class="dropzone" id="dropzone">
+      <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/bmp,image/tiff,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff" aria-label="Chọn ảnh tài liệu" multiple hidden>
+      <div id="uploadEmpty"><div class="upload-icon" aria-hidden="true">⇧</div><h3>Thả ảnh tài liệu vào đây</h3></div>
+      <div id="imagePreview" hidden><figure><div class="preview-surface" id="previewSurface"><img id="preview" alt="Ảnh tài liệu đang chọn" width="480" height="320" decoding="async" draggable="false"></div><p id="previewUnavailable" hidden>Trình duyệt chưa xem trước được TIFF. Bạn vẫn có thể gửi ảnh để máy chủ kiểm tra và nhận diện.</p><figcaption id="fileDetails"></figcaption></figure><div class="preview-actions"><button id="enlargeBtn" class="btn outline" type="button" aria-haspopup="dialog" aria-controls="previewDialog">Phóng to ảnh</button><a id="originalLink" class="btn outline" target="_blank" rel="noopener">Mở ảnh gốc ↗</a><button id="changeBtn" class="btn outline" type="button" aria-describedby="uploadLimits">Đổi ảnh</button><button id="removeImageBtn" class="btn outline" type="button">Bỏ ảnh</button></div></div>
+      <div class="upload-picker"><button id="browseBtn" type="button" class="btn outline" aria-describedby="pickerHint pasteHint uploadLimits">Chọn ảnh</button><p id="pickerHint">Giữ <kbd>Ctrl</kbd> hoặc <kbd>Shift</kbd> để chọn nhiều tệp cùng lúc.</p><p id="pasteHint"><kbd>Ctrl</kbd> + <kbd>V</kbd> để thêm ảnh vào danh sách. Có thể dán nhiều lần.</p></div>
+    </div>
+    <p id="uploadLimits" class="upload-limits">Tối đa 20 ảnh mỗi lượt · 15 MB và 20 triệu pixel mỗi ảnh</p>
+  </div><aside class="upload-guide" aria-label="Hướng dẫn tài liệu"><span class="eyebrow">TỪ ẢNH ĐẾN HỒ SƠ</span><h3>Chọn ảnh rõ nét.<br>Kiểm tra trước khi sử dụng.</h3><p>Hệ thống tự phân loại tài liệu và giữ nguyên ảnh gốc để bạn đối chiếu.</p><ul><li><strong>Bổ nhiệm</strong><span>Đọc Điều 1 và ngày ký.</span></li><li><strong>Điều chuyển</strong><span>Chỉ trích thông tin trong Điều 1.</span></li><li><strong>Nhân viên mới</strong><span>Họ tên, chức vụ và ngày gia nhập.</span></li><li><strong>Kiêm nhiệm</strong><span>Hai chức vụ, hai công trình, ngày hiệu lực, SĐT và Email trong Điều 1.</span></li></ul><p class="field-hint">Thông tin chưa rõ sẽ được đánh dấu cần kiểm tra.</p><button id="submitBtn" type="button" class="btn primary wide" disabled><span id="submitLabel">Nhận diện tài liệu</span> <span aria-hidden="true">→</span></button><div id="uploadProgress" class="upload-progress" hidden><label id="ocrProgressLabel" for="ocrProgress">Đang đọc ảnh và phân loại tài liệu…</label><progress id="ocrProgress"></progress></div></aside></div>
+  <section id="batchPanel" class="batch-panel" aria-labelledby="batchTitle" hidden>
+    <h3 id="batchTitle">Danh sách ảnh</h3>
+    <p id="batchSummary" class="field-hint"></p>
+    <p class="field-hint">Danh sách và ảnh chưa lưu được giữ trên trình duyệt để khôi phục khi tải lại. Hàng đợi hết hạn sau 24 giờ và được dọn khi mở lại trang. Chọn Bắt đầu lượt mới để dọn ngay.</p>
+    <p id="batchRecovery" class="field-hint" hidden></p>
+    <ol id="batchItems" class="batch-items" aria-label="Kết quả từng ảnh"></ol>
+    <div class="result-actions"><button id="expandBatch" type="button" class="btn outline" hidden>Mở tất cả kết quả</button><button id="clearBatch" type="button" class="btn outline">Bắt đầu lượt mới</button></div>
+  </section>
+</section>
+
+<section class="card classification-card" id="classificationCard" data-step="02" aria-labelledby="classificationTitle">
+  <div class="card-title"><h2 id="classificationTitle"><b>02</b> Tự động phân loại tài liệu</h2><span id="workflowState" class="hint" role="status">Chờ tải ảnh</span></div>
+  <div class="classification-panel"><div class="classification-result"><span id="typeIcon" class="type-icon" aria-hidden="true">◇</span><div><strong id="documentTypeLabel">Chưa có tài liệu</strong><span id="classificationStatus" class="status neutral">Chờ nhận diện</span><p id="classificationInfo" class="field-hint">Tải ảnh và nhấn Nhận diện tài liệu để bắt đầu.</p></div></div><form id="classifyForm" hidden><label for="manualType">Xác nhận loại tài liệu<select id="manualType" required><option value="">Chọn loại…</option><option value="TRANSFER_DECISION">Quyết định điều chuyển</option><option value="NEW_EMPLOYEE">Nhân viên mới</option><option value="APPOINTMENT_DECISION">Quyết định bổ nhiệm</option><option value="CONCURRENT_APPOINTMENT_DECISION">Quyết định kiêm nhiệm</option></select></label><button id="classifyBtn" type="submit" class="btn outline" disabled>Xác nhận &amp; đọc lại ảnh</button></form></div>
+</section>
+
+<section class="card result-card" id="resultCard" data-step="03" aria-labelledby="resultTitle">
+  <div class="card-title"><h2 id="resultTitle" tabindex="-1"><b>03</b> Kết quả OCR &amp; chỉnh sửa</h2><div class="result-badges"><span id="persistenceStatus" class="hint" title="Trạng thái lưu (tách khỏi trạng thái duyệt)">Chưa có hồ sơ</span><span id="resultStatus" class="status neutral">Chưa có ảnh</span></div></div>
+  <nav id="reviewNav" class="review-nav" aria-label="Điều hướng hồ sơ cần duyệt" hidden><span id="reviewPosition" class="review-position" aria-live="polite"></span><button id="reviewPrev" class="btn outline" type="button" aria-keyshortcuts="Alt+ArrowLeft">← Trước</button><button id="reviewNext" class="btn outline" type="button" aria-keyshortcuts="Alt+ArrowRight">Tiếp →</button><span class="hint review-keys"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> lưu · <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> chuyển hồ sơ</span></nav>
+  <p id="resultEmpty" class="empty-result">Kết quả sẽ xuất hiện sau khi nhận diện và xác định loại tài liệu.</p>
+  <div id="resultContent" hidden>
+    <div class="lifecycle-panel"><p id="lifecycleInfo" class="field-hint"></p><div class="result-actions"><button id="revokeBtn" type="button" class="btn danger" hidden disabled aria-haspopup="dialog" aria-controls="lifecycleDialog">Thu hồi Quyết định</button><button id="restoreBtn" type="button" class="btn outline" hidden aria-haspopup="dialog" aria-controls="lifecycleDialog">Khôi phục Quyết định</button><a id="documentImageLink" class="btn outline" target="_blank" rel="noopener" hidden>Xem ảnh gốc ↗</a></div><details id="lifecycleHistory" hidden><summary>Lịch sử thu hồi / khôi phục (100 lần gần nhất)</summary><ol id="lifecycleEvents"></ol></details></div>
+    <div class="result-columns"><div><figure id="employeeImagePanel" class="employee-image-panel" hidden><figcaption>ẢNH ĐỐI CHIẾU <span>Ảnh gốc được bảo toàn</span></figcaption><img id="employeeImage" alt="Ảnh gốc nhân viên mới để đối chiếu thông tin" decoding="async"><div class="result-actions"><button id="employeeOriginalBtn" type="button" class="btn outline">Phóng to ảnh gốc</button></div></figure><h3 id="articleTitle">Nội dung nguồn</h3><div id="articleText" class="ocr-text" role="region" aria-labelledby="articleTitle" tabindex="0"></div><button id="infoBoxBtn" class="btn outline" type="button" hidden>Xem khung thông tin</button><p id="fieldReviewInfo" class="field-hint" role="status" hidden></p><details class="raw-box"><summary id="rawTitle">Xem văn bản OCR</summary><pre id="rawText" role="region" aria-labelledby="rawTitle" tabindex="0"></pre></details><div id="warnings" class="warnings" hidden></div></div><div><h3 id="fieldsTitle">Thông tin đã nhận diện</h3>
+    <form id="reviewForm"><fieldset id="reviewFields" disabled><legend class="visually-hidden">Chỉnh sửa thông tin đã nhận diện</legend><div class="field-grid">
+      <label for="hoTen">HỌ TÊN<input id="hoTen" name="ho_ten" maxlength="250" placeholder="Chưa nhận diện" autocomplete="off"></label>
+      <label for="chucVu"><span id="chucVuLabel">CHỨC VỤ</span><input id="chucVu" name="chuc_vu" maxlength="250" placeholder="Chưa nhận diện" autocomplete="off"></label>
+      <label for="chucVuKiemNhiem" data-concurrent-field hidden>CHỨC VỤ KIÊM NHIỆM<input id="chucVuKiemNhiem" name="chuc_vu_kiem_nhiem" maxlength="250" placeholder="Chưa nhận diện" autocomplete="off" disabled></label>
+      <label for="chucVuCu" data-appointment-field hidden><span id="chucVuCuLabel">CHỨC VỤ CŨ</span><input id="chucVuCu" name="chuc_vu_cu" maxlength="250" autocomplete="off" disabled></label>
+      <label for="chucVuMoi" data-appointment-field hidden>CHỨC VỤ MỚI<input id="chucVuMoi" name="chuc_vu_moi" maxlength="250" autocomplete="off" disabled></label>
+      <label for="ngayKy" hidden>NGÀY KÝ<input id="ngayKy" name="ngay_ky" maxlength="10" inputmode="numeric" placeholder="dd/mm/yyyy" autocomplete="off" aria-describedby="dateHint dateError" disabled></label>
+      <figure id="signingPanel" class="signing-panel" hidden><figcaption><span>DÒNG NGÀY KÝ TRÊN ẢNH GỐC — THAM KHẢO</span><span id="signingZoomLevel" aria-hidden="true"></span></figcaption>
+        <p id="signingStatus" class="signing-status" role="status" aria-live="polite"></p>
+        <p id="signingValue" class="signing-value"></p>
+        <div id="signingViewport" class="signing-viewport" tabindex="0" role="group" aria-roledescription="khung xem ảnh" aria-label="Ảnh gốc, vùng dòng ngày ký. Dùng phím + và − để phóng to, mũi tên để di chuyển, 0 để về vùng ngày ký." aria-describedby="signingStatus"><img id="signingImage" alt="Ảnh gốc Quyết định Bổ nhiệm để đối chiếu ngày ký" draggable="false" decoding="async"></div>
+        <div class="signing-tools"><button id="signingZoomOut" type="button" class="btn outline" aria-label="Thu nhỏ ảnh">−</button><button id="signingZoomIn" type="button" class="btn outline" aria-label="Phóng to ảnh">+</button><button id="signingFit" type="button" class="btn outline">Về dòng ngày ký</button><button id="signingWhole" type="button" class="btn outline">Toàn ảnh</button><button id="signingOriginal" type="button" class="btn outline">Mở ảnh gốc</button></div>
+        <p class="field-hint">Ngày ký không bắt buộc. Khi không đọc được ngày ký, cột NGÀY KÝ trong Excel dùng Ngày hiệu lực.</p>
+      </figure>
+      <div id="gradePanel" class="grade-panel" hidden>
+        <label for="capBac">CẤP BẬC<select id="capBac" name="cap_bac" aria-describedby="gradeState gradeHint"><option value="">Chưa xác định — vui lòng chọn</option><option value="1">Cấp 1</option><option value="2A">Cấp 2A</option><option value="2B">Cấp 2B</option><option value="2C">Cấp 2C</option><option value="2D">Cấp 2D</option><option value="3A">Cấp 3A</option><option value="3B">Cấp 3B</option><option value="4A">Cấp 4A</option><option value="5">Cấp 5</option><option value="6">Cấp 6</option></select></label>
+        <p id="gradeState" role="status" aria-atomic="true"></p><p id="gradeHint" class="field-hint">Đề xuất theo chức vụ, cần bạn kiểm tra và xác nhận.</p>
+        <button id="confirmGradeBtn" type="button" class="btn outline">Xác nhận cấp bậc</button>
+        <button id="useGradeSuggestionBtn" type="button" class="btn outline" hidden>Dùng cấp bậc được đề xuất</button>
+      </div>
+      <label for="ngaySinh" data-employee-field hidden>NGÀY SINH<input id="ngaySinh" name="ngay_sinh" maxlength="10" inputmode="numeric" placeholder="dd/mm/yyyy" autocomplete="off" aria-describedby="dateHint dateError" disabled></label>
+      <label for="chuyenNganh" data-employee-field hidden>CHUYÊN NGÀNH<input id="chuyenNganh" name="chuyen_nganh" maxlength="250" placeholder="Không có thì để trống" autocomplete="off" disabled></label>
+      <label for="kinhNghiem" data-employee-field hidden>KINH NGHIỆM<input id="kinhNghiem" name="kinh_nghiem" maxlength="100" placeholder="Không có thì để trống" autocomplete="off" disabled></label>
+      <label for="dienThoai">SỐ ĐIỆN THOẠI<input id="dienThoai" type="tel" name="so_dien_thoai" maxlength="40" placeholder="Không có thì để trống" autocomplete="off"></label>
+      <label for="emailKiemNhiem" data-concurrent-field hidden>EMAIL<input id="emailKiemNhiem" type="email" name="email" maxlength="254" inputmode="email" placeholder="Không có thì để trống" autocomplete="off" disabled></label>
+      <label for="ngayDieuChuyen"><span id="dateLabel">NGÀY ĐIỀU CHUYỂN</span><input id="ngayDieuChuyen" name="ngay_dieu_chuyen" maxlength="10" inputmode="numeric" aria-describedby="dateHint dateError" placeholder="dd/mm/yyyy" autocomplete="off"></label>
+    </div><p id="dateHint" class="field-hint">Ngày: dd/mm/yyyy.</p><p id="dateError" class="field-error" hidden></p>
+    <label for="congTrinhCu"><span id="congTrinhCuLabel">CÔNG TRÌNH HIỆN TẠI</span><textarea id="congTrinhCu" name="cong_trinh_hien_tai" rows="2" maxlength="1500" placeholder="Chưa nhận diện"></textarea></label>
+    <label for="ngayBatDau" data-employee-field hidden>NGÀY BẮT ĐẦU CÔNG TÁC<input id="ngayBatDau" name="ngay_bat_dau_cong_tac" maxlength="10" inputmode="numeric" placeholder="dd/mm/yyyy — không phải ngày gia nhập" autocomplete="off" aria-describedby="dateHint dateError" disabled></label>
+    <label for="congTrinhKiemNhiem" data-concurrent-field hidden>CÔNG TRÌNH KIÊM NHIỆM<textarea id="congTrinhKiemNhiem" name="cong_trinh_kiem_nhiem" rows="2" maxlength="1500" placeholder="Chưa nhận diện" disabled></textarea></label>
+    <label for="congTrinhMoi">CÔNG TRÌNH ĐIỀU CHUYỂN<textarea id="congTrinhMoi" name="cong_trinh_dieu_chuyen" rows="2" maxlength="1500" placeholder="Chưa nhận diện"></textarea></label>
+    <div class="result-actions"><button id="saveDraftBtn" class="btn outline" type="submit" disabled title="Chỉ bật khi bạn đã sửa thông tin. Kết quả OCR đã được lưu tự động.">Lưu thay đổi</button><button id="saveBtn" class="btn primary" type="submit" disabled aria-keyshortcuts="Control+Enter" title="Xác nhận hồ sơ đã được kiểm tra (kèm các thay đổi chưa lưu, nếu có)">Xác nhận đã duyệt</button><button id="saveNextBtn" class="btn outline" type="button" hidden disabled>Xác nhận &amp; mở hồ sơ tiếp →</button><button id="copyOneBtn" class="btn outline" type="button" command="--copy-row" commandfor="reviewForm" disabled>⧉ Copy dòng Excel</button></div></fieldset></form></div></div>
+  </div>
+</section>
+
+<section class="card history-card" id="historyCard" data-step="04" aria-labelledby="historyTitle">
+  <div class="card-title"><h2 id="historyTitle"><b>04</b> Lịch sử &amp; danh sách</h2><span id="count" class="hint">Đang tải hồ sơ</span></div>
+  <div class="history-actions"><search><label for="search">Tìm hồ sơ</label><input id="search" type="search" placeholder="Họ tên hoặc công trình…" aria-controls="historyBody" aria-describedby="historyState"></search><button id="refreshBtn" type="button" class="btn outline">Làm mới</button><button id="copyAllBtn" type="button" class="btn outline" command="--copy-all" commandfor="historyTable" disabled>Copy toàn bộ</button><button id="gradeBatchBtn" type="button" class="btn outline" aria-haspopup="dialog" aria-controls="gradeBatchDialog" hidden>Xác nhận cấp bậc…</button><button id="exportBtn" type="button" class="btn outline" title="Mọi hồ sơ đủ điều kiện, kể cả đã xuất trước đây">↓ Xuất toàn bộ</button><button id="exportNewBtn" type="button" class="btn primary" title="Chỉ hồ sơ chưa xuất; sau khi tải sẽ được đánh dấu đã xuất">↓ Xuất hồ sơ mới</button></div>
+  <fieldset class="type-tabs"><legend class="visually-hidden">Loại tài liệu</legend><label><input type="radio" name="documentType" value="" checked><span>Tất cả</span></label><label><input type="radio" name="documentType" value="TRANSFER_DECISION"><span>Điều chuyển</span></label><label><input type="radio" name="documentType" value="NEW_EMPLOYEE"><span>Nhân viên mới</span></label><label><input type="radio" name="documentType" value="APPOINTMENT_DECISION"><span>Bổ nhiệm</span></label><label><input type="radio" name="documentType" value="CONCURRENT_APPOINTMENT_DECISION"><span>Kiêm nhiệm</span></label></fieldset>
+  <div class="validity-toolbar"><fieldset class="segmented"><legend class="visually-hidden">Hiệu lực hồ sơ</legend><label><input type="radio" name="validity" value="all"><span>Tất cả</span></label><label><input type="radio" name="validity" value="active" checked><span>Có hiệu lực</span></label><label><input type="radio" name="validity" value="revoked"><span>Đã thu hồi</span></label></fieldset><label class="history-filter" for="stateFilter">Hiệu lực<select id="stateFilter" aria-controls="historyBody"><option value="all">Tất cả</option><option value="active" selected>Đang có hiệu lực</option><option value="revoked">Đã thu hồi</option></select></label><label class="review-toggle"><input id="reviewOnly" type="checkbox" aria-controls="historyBody"> Chỉ hồ sơ cần duyệt <span id="reviewOnlyCount" class="count-badge" hidden></span></label><span id="filterSummary" class="hint">Tất cả loại · Có hiệu lực</span></div>
+  <p id="reportInfo" class="field-hint">Excel gồm 4 sheet: Bổ nhiệm (8 cột), Điều chuyển (9 cột, có Chức vụ hiện tại và Email), Nhân viên mới (11 cột, có ngày sinh, chuyên ngành, kinh nghiệm, nơi công tác, ngày bắt đầu công tác, số điện thoại), Kiêm nhiệm (9 cột, có Email). Kiêm nhiệm chỉ xuất sau khi người duyệt bấm Lưu. Nhân viên mới phải xác nhận cấp bậc và đủ thông tin để xuất. Hồ sơ nháp và đã thu hồi không xuất. Chọn một loại để Copy TSV.</p><p id="exportSummary" class="export-summary" role="status" hidden></p><details id="exportHistory" class="export-history" hidden><summary>Lịch sử xuất hồ sơ mới (<span id="exportHistoryCount">0</span>)</summary><p class="field-hint">Mỗi lần "Xuất hồ sơ mới" đánh dấu các hồ sơ đã xuất. Không xóa dữ liệu. Từ v0.6.7 mỗi lần xuất lưu nguyên tệp đã tải để tải lại đúng bản gốc; lần xuất trước đó chỉ tải được bản tái tạo theo dữ liệu hiện tại.</p><ul id="exportHistoryList"></ul></details><p id="historyState" class="visually-hidden" role="status">Đang tải lịch sử…</p>
+  <div id="bulkDeleteTools" class="bulk-delete-tools" hidden>
+    <span id="bulkSelectionScope" class="hint" role="status"></span>
+    <button id="selectMatchingRevoked" type="button" class="btn outline" hidden></button>
+    <button id="clearRevokedSelection" type="button" class="btn outline" hidden>Bỏ chọn tất cả</button>
+    <button id="deleteSelectedRevoked" type="button" class="btn danger" aria-haspopup="dialog" aria-controls="permanentDeleteDialog" hidden></button>
+  </div>
+  <p id="bulkDeleteResult" class="field-hint bulk-delete-result" role="status"></p>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="historyTitle"><table id="historyTable"><caption class="visually-hidden">Hồ sơ theo loại tài liệu và hiệu lực đã chọn</caption><thead id="historyHead"></thead><tbody id="historyBody"><tr><td colspan="7" class="empty">Đang tải dữ liệu…</td></tr></tbody></table></div>
+  <div class="pagination"><button id="previousPage" type="button" class="btn outline" disabled>← Trang trước</button><span id="pageInfo" aria-live="polite">Trang 1</span><button id="nextPage" type="button" class="btn outline" disabled>Trang sau →</button></div>
+</section>
+</main>
+<footer>OCR Workspace · Prototype nội bộ chưa có xác thực/phân quyền. Không triển khai Internet. Danh tính người thu hồi/khôi phục chưa được xác minh.</footer>
+</div>
+<dialog id="previewDialog" class="preview-dialog" aria-labelledby="previewTitle"><div class="dialog-header"><h2 id="previewTitle">Xem ảnh tài liệu</h2><form method="dialog"><button class="btn outline" autofocus>Đóng ×</button></form></div><p id="previewCaption"></p><div class="viewer-tools" aria-label="Điều khiển ảnh"><button type="button" id="zoomOut" class="btn outline" aria-label="Thu nhỏ ảnh">−</button><output id="zoomValue">Vừa khung</output><button type="button" id="zoomIn" class="btn outline" aria-label="Phóng to ảnh">＋</button><button type="button" id="zoomFit" class="btn outline">Vừa khung</button></div><div class="dialog-image-wrap" tabindex="0" role="region" aria-label="Ảnh tài liệu kích thước gốc"><img id="largePreview" alt="Ảnh tài liệu đang xem" width="480" height="320" decoding="async" draggable="false"></div></dialog>
+<dialog id="lifecycleDialog" class="lifecycle-dialog" closedby="closerequest" aria-labelledby="lifecycleTitle" aria-describedby="lifecycleDescription"><form id="lifecycleForm"><h2 id="lifecycleTitle">Thu hồi Quyết định</h2><p id="lifecycleDescription"></p><label id="reasonLabel" for="revokeReason">Lý do thu hồi (bắt buộc)<textarea id="revokeReason" name="reason" rows="3" maxlength="2000" required aria-describedby="lifecycleError"></textarea></label><p id="lifecycleError" class="field-error" role="alert"></p><p class="field-hint">Ảnh và dữ liệu OCR được giữ nguyên. Danh tính người thao tác chưa xác minh.</p><div class="result-actions"><button id="cancelLifecycleBtn" type="button" class="btn outline" autofocus>Hủy</button><button id="confirmLifecycleBtn" type="submit" class="btn danger">Xác nhận thu hồi</button></div></form></dialog>
+<dialog id="permanentDeleteDialog" class="lifecycle-dialog" closedby="closerequest" aria-labelledby="permanentDeleteTitle" aria-describedby="permanentDeleteDescription">
+  <form id="permanentDeleteForm">
+    <h2 id="permanentDeleteTitle">Xóa vĩnh viễn hồ sơ này?</h2>
+    <p id="permanentDeleteDescription">Hồ sơ và dữ liệu liên quan sẽ bị xóa khỏi hệ thống đang hoạt động. Không thể Khôi phục bằng chức năng Thu hồi/Khôi phục.</p>
+    <p id="permanentDeleteRecord"></p>
+    <ul id="permanentDeleteSample" class="delete-sample" hidden></ul>
+    <p class="field-hint">Hệ thống sẽ dọn ảnh gốc nếu ảnh không còn được hồ sơ nào tham chiếu.</p>
+    <label for="permanentDeletePhrase">Nhập <strong>XÓA VĨNH VIỄN</strong> để xác nhận
+      <input id="permanentDeletePhrase" type="text" maxlength="24" autocomplete="off" spellcheck="false" required aria-describedby="permanentDeleteError">
+    </label>
+    <p id="permanentDeleteError" class="field-error" role="alert"></p>
+    <div class="result-actions">
+      <button id="cancelPermanentDelete" type="button" class="btn outline" autofocus>Hủy</button>
+      <button id="confirmPermanentDelete" type="submit" class="btn danger" disabled>Xóa vĩnh viễn</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="gradeBatchDialog" class="lifecycle-dialog grade-batch-dialog" closedby="closerequest" aria-labelledby="gradeBatchTitle" aria-describedby="gradeBatchDescription">
+  <form id="gradeBatchForm">
+    <h2 id="gradeBatchTitle">Xác nhận cấp bậc hàng loạt</h2>
+    <p id="gradeBatchDescription">Chỉ gồm hồ sơ Nhân viên mới đã đủ họ tên, chức vụ, ngày gia nhập và có cấp bậc đề xuất theo chức vụ. Đối chiếu từng dòng với ảnh gốc trước khi chọn. Hồ sơ được xác nhận sẽ được xuất Excel.</p>
+    <label class="grade-batch-all"><input id="gradeBatchAll" type="checkbox"> Chọn tất cả</label>
+    <div class="table-wrap grade-batch-wrap"><table><caption class="visually-hidden">Hồ sơ chờ xác nhận cấp bậc</caption><thead><tr><th scope="col"><span class="visually-hidden">Chọn</span></th><th scope="col">Họ tên</th><th scope="col">Chức vụ</th><th scope="col">Ngày gia nhập</th><th scope="col">Cấp đề xuất</th><th scope="col">Ảnh</th></tr></thead><tbody id="gradeBatchBody"></tbody></table></div>
+    <p id="gradeBatchSkipped" class="field-hint"></p>
+    <p id="gradeBatchError" class="field-error" role="alert"></p>
+    <div class="result-actions"><button id="cancelGradeBatch" type="button" class="btn outline" autofocus>Đóng</button><button id="submitGradeBatch" type="submit" class="btn primary" disabled>Xác nhận 0 hồ sơ</button></div>
+  </form>
+</dialog>
+</body>
+</html>
