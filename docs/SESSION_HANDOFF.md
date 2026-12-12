@@ -13,6 +13,10 @@
   lập cho bố cục chữ thư pháp/câu văn (cả 4 poster đã dùng khi phát triển); tập nghiệm thu v0.6.8 không đổi.
 - Fingerprint trước = sau (75 hồ sơ, 49 dấu xuất, 1 lần xuất, audit 0/18/31).
 - Lưu ý môi trường: container `meeting_room-zalo-poller-1` (dự án khác) khởi động lại liên tục trên cùng Docker.
+- Repository GitHub `wynterror/OCR_NhanSu_TMN` hiện PUBLIC theo quyết định của người dùng (2026-12-12, "public luôn").
+  Đã push `53a5ba0` (chỉ code/test/tài liệu, đã quét không có mật khẩu, khóa hay tên/SĐT thật). Archive
+  `backup/v0.6.8/*.gpg` (dữ liệu nhân sự mã hóa AES-256) công khai cùng repository; an toàn chỉ khi file khóa
+  ngoài Git không bị lộ. Không push dữ liệu nhân sự mới lên repository này khi còn PUBLIC.
 
 ## Checkpoint trước — 2026-12-12, sao lưu Git mã hóa + tách mật khẩu (không triển khai)
 
