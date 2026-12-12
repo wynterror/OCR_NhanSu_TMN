@@ -1033,8 +1033,12 @@ function renderDocument(payload, {focus = true} = {}) {
   const labels={ho_ten:'Họ tên',chuc_vu:'Chức vụ',ngay_gia_nhap:'Ngày gia nhập',ngay_sinh:'Ngày sinh',chuyen_nganh:'Chuyên ngành',
     kinh_nghiem:'Kinh nghiệm',cong_trinh_hien_tai:'Công tác tại',ngay_bat_dau_cong_tac:'Ngày bắt đầu công tác',so_dien_thoai:'Số điện thoại'};
   const uncertain=Object.keys(labels).filter(key=>fieldReview[key]).map(key=>labels[key]);
+  // Given names written in the poster text: a pointer for the reviewer, never filled in.
+  const mentions=(document.employee_information?.name_mentions || []).filter(Boolean);
+  const mentionHint=employee && fieldReview.ho_ten && mentions.length
+    ? ' Nội dung poster nhắc tên gọi: '+mentions.map(name=>'“'+name+'”').join(', ')+' — chỉ là tên gọi, nhập đủ họ tên theo ảnh gốc.' : '';
   $('fieldReviewInfo').hidden = !employee || !uncertain.length;
-  $('fieldReviewInfo').textContent = uncertain.length ? 'Cần đối chiếu ảnh: '+uncertain.join(', ')+'.' : '';
+  $('fieldReviewInfo').textContent = uncertain.length ? 'Cần đối chiếu ảnh: '+uncertain.join(', ')+'.'+mentionHint : '';
   $('documentTypeLabel').textContent = TYPE_NAMES[recordType(document)] || 'Chưa xác định';
   $('classificationStatus').textContent = known ? 'Đã xác định' : 'Cần xác nhận';
   $('classificationStatus').className = 'status ' + (known ? 'success' : 'review');

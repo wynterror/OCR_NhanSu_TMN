@@ -186,3 +186,65 @@ def test_wrapped_line_reread_cuts_tu_ngay_like_the_page_read():
     fields, review, _, _ = extract_profile(rows, image=image, read_line=lambda box, lang, mode: next(answers))
     assert fields['cong_trinh_hien_tai'] == 'Khu thử nghiệm phía Bắc mở rộng' and not review['cong_trinh_hien_tai']
     assert fields['ngay_bat_dau_cong_tac'] == '2026-12-01'
+
+
+def _words(row, top, left=10, height=30, confidence=95.0, gap=10):
+    out, x = [], left
+    for token in row.split():
+        width = 12 * len(token)
+        out.append({'text': token, 'left': x, 'top': top, 'width': width, 'height': height, 'confidence': confidence})
+        x += width + gap
+    return out
+
+
+def test_trailing_decoration_cluster_is_trimmed_but_real_words_are_kept():
+    line = _words('Khu đô thị thử nghiệm phía Núi Giả', 300)
+    right = max(w['left'] + w['width'] for w in line)
+    noise = [{'text': '=', 'left': right + 40, 'top': 298, 'width': 8, 'height': 42, 'confidence': 95.0},
+             {'text': 'iz', 'left': right + 60, 'top': 292, 'width': 24, 'height': 50, 'confidence': 40.0},
+             {'text': '7', 'left': right + 95, 'top': 305, 'width': 4, 'height': 14, 'confidence': 60.0}]
+    rows = [_words('- Công tác tại: Dự án Thử nghiệm - 2026 và', 260), line + noise, _words('Quán từ ngày 18/11/2026', 340)]
+    fields, _, _, _ = extract_profile(rows)
+    assert fields['cong_trinh_hien_tai'] == 'Dự án Thử nghiệm - 2026 và Khu đô thị thử nghiệm phía Núi Giả Quán'
+    assert fields['ngay_bat_dau_cong_tac'] == '2026-11-18'
+    # A real, confident word after a wide gap stays (e.g. a right-aligned value).
+    spaced = _words('- Công tác tại: Dự án Thử', 400) + [{'text': 'nghiệm', 'left': 700, 'top': 400, 'width': 80, 'height': 30, 'confidence': 96.0}]
+    assert extract_profile([spaced])[0]['cong_trinh_hien_tai'] == 'Dự án Thử nghiệm'
+
+
+def test_experience_from_sentence_keeps_units_and_needs_full_phrase():
+    rows = [_words('- Sinh ngày: 01/06/1995', 100), _words('- Thông tin liên hệ: 0912 345 678', 140),
+            _words('- Anh Thử đã có 8 năm 6 tháng kinh', 180), _words('nghiệm trong lĩnh vực Xây dựng', 220)]
+    fields, review, _, evidence = extract_profile(rows)
+    assert fields['kinh_nghiem'] == '8 năm 6 tháng' and not review['kinh_nghiem']
+    assert fields['chuyen_nganh'] is None  # "lĩnh vực" is not a training specialization
+    assert evidence['name_mentions'] == ['Thử']
+    # The second line is unreadable: the phrase is incomplete, so the value stays in REVIEW.
+    rows[3] = _words('NẠMZS ..... 1 TT', 220)
+    fields, review, _, _ = extract_profile(rows)
+    assert fields['kinh_nghiem'] == '8 năm 6 tháng' and review['kinh_nghiem']
+    # Months only, and a labelled value always wins over a sentence.
+    assert extract_profile([_words('- Sinh ngày: 01/06/2001', 100), _words('- Chị Thử đã có 9 tháng kinh nghiệm', 140)])[0]['kinh_nghiem'] == '9 tháng'
+    labelled_rows = [_words('- Kinh nghiệm: 3 năm', 100), _words('- Anh Thử đã có 8 năm kinh nghiệm', 140)]
+    assert extract_profile(labelled_rows)[0]['kinh_nghiem'] == '3 năm'
+
+
+def test_experience_sentence_ignores_years_dates_and_text_outside_the_block():
+    rows = [_words('- Sinh ngày: 01/06/1995', 100), _words('- Công tác tại: Dự án Thử - 2026', 140),
+            _words('Cùng chào đón anh Thử có 5 năm kinh nghiệm', 900, left=600)]
+    assert extract_profile(rows)[0]['kinh_nghiem'] is None
+    rows = [_words('- Sinh ngày: 01/06/1995', 100), _words('- Anh Thử có 2026 năm kinh nghiệm', 140)]
+    assert extract_profile(rows)[0]['kinh_nghiem'] is None
+    rows = [_words('- Sinh ngày: 01/06/1995', 100), _words('- Anh Thử đã có 8 năm làm dự án', 140)]
+    assert extract_profile(rows)[0]['kinh_nghiem'] is None
+
+
+def test_experience_sentence_line_reads_must_agree_on_numbers():
+    image = Image.new('RGB', (900, 400))
+    rows = [_words('- Sinh ngày: 01/06/1995', 100), _words('- Anh Thử đã có 8 năm 6 tháng kinh nghiệm', 140)]
+    agree = lambda box, lang, mode: '- Anh Thử đã có 8 năm 6 tháng kinh nghiệm'
+    fields, review, _, _ = extract_profile(rows, image=image, read_line=agree)
+    assert fields['kinh_nghiem'] == '8 năm 6 tháng' and not review['kinh_nghiem']
+    differ = lambda box, lang, mode: '- Anh Thử đã có 3 năm 6 tháng kinh nghiệm' if mode == 'white' else '- Anh Thử đã có 8 năm 6 tháng kinh nghiệm'
+    fields, review, _, _ = extract_profile(rows, image=image, read_line=differ)
+    assert review['kinh_nghiem']

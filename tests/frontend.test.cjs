@@ -1444,6 +1444,20 @@ test('employee biography fields show stored values and flag uncertain ones for c
   assert.match(await page.locator('#dateError').textContent(),/Ngày sinh không hợp lệ/);
 });
 
+test('name mentions from the poster text are shown as a hint only, never filled in',async()=>{
+  await typedApi([{...EMPLOYEE,ho_ten:null,status:'REVIEW',employee_information:{field_review:{ho_ten:true},name_mentions:['Giả Lập']}}]);
+  await boot();
+  await page.getByRole('button',{name:'Mở kết quả:'}).click();
+  await page.waitForFunction(()=>document.getElementById('documentTypeLabel').textContent==='Nhân viên mới' && !document.getElementById('fieldReviewInfo').hidden);
+  assert.equal(await page.locator('#hoTen').inputValue(),'');
+  assert.match(await page.locator('#fieldReviewInfo').textContent(),/tên gọi: “Giả Lập” — chỉ là tên gọi/);
+});
+test('name mention hint stays hidden when the name needs no review',async()=>{
+  await typedApi([{...EMPLOYEE,employee_information:{field_review:{ho_ten:false,chuc_vu:true},name_mentions:['Giả Lập']}}]);
+  await boot();await openResult();
+  assert.doesNotMatch(await page.locator('#fieldReviewInfo').textContent(),/tên gọi/);
+});
+
 test('missing crop reports a recoverable error and keeps editable fields',async()=>{
   const url=`/api/documents/${EMPLOYEE.id}/information-box`;
   await typedApi([{...EMPLOYEE,information_box_url:url}]);

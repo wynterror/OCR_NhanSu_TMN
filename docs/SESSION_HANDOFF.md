@@ -1,6 +1,20 @@
 # Session handoff — OCR Quyết định điều chuyển nhân sự
 
-## Checkpoint mới nhất — 2026-12-12, sao lưu Git mã hóa + tách mật khẩu (không triển khai)
+## Checkpoint mới nhất — 2026-12-12, v0.6.9 Nhân viên mới `DEPLOYMENT SUCCESS`
+
+- LAN chạy image `39403b026829` (v0.6.9), migration 11. Rollout `.cache/rollout-20261212-112217-420cb174`;
+  rollback image `ocr-quyet-dinh:before-revocation-20261212-112217-420cb174` (về v0.6.8). Backup `.cache/deployment-backup-20261212T040910Z-74e0caf4`; READY
+  `.cache/deployment-readiness-20261212-111747-79351bd2.json`.
+- Kiểm chứng: `verify_system.py` 487/0; frontend 83/83 Edge + Chrome; e2e PG17 cô lập `.cache/v069-employee/e2e_qa.py`
+  111/111 (lần đầu dừng do lỗi kết nối Docker 10060, chạy lại PASS); export QA 37 PASS (cũng một lần 10060 rồi
+  PASS); browser acceptance PASS, 0 lỗi console; candidate proof `.cache/v069-candidate-proof.json`.
+- Benchmark 31 poster (`.cache/v069-employee/score.py`): chỉ 4 hồ sơ đổi kết quả; kinh nghiệm dev 1/5 → 4/5;
+  0 trường sai tự chấp nhận; median 3,32 → 3,24 s, p95 3,91 → 3,94 s, RAM 60 → 63,5 MiB. Không có holdout độc
+  lập cho bố cục chữ thư pháp/câu văn (cả 4 poster đã dùng khi phát triển); tập nghiệm thu v0.6.8 không đổi.
+- Fingerprint trước = sau (75 hồ sơ, 49 dấu xuất, 1 lần xuất, audit 0/18/31).
+- Lưu ý môi trường: container `meeting_room-zalo-poller-1` (dự án khác) khởi động lại liên tục trên cùng Docker.
+
+## Checkpoint trước — 2026-12-12, sao lưu Git mã hóa + tách mật khẩu (không triển khai)
 
 - Production không đổi (v0.6.8, image `0effecadb47d`). Repository: `https://github.com/wynterror/OCR_NhanSu_TMN`
   (PRIVATE, người dùng chuyển 2026-12-12; API ẩn danh trả 404). Nhánh `main`, commit release `6460f65`, push thường.

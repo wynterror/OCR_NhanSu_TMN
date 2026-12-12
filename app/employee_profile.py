@@ -28,7 +28,7 @@ def fold_keep(text):
         out.append((base.replace('đ', 'd') or char)[:1])
     return ''.join(out)
 
-VERSION = 'employee-profile-v2'
+VERSION = 'employee-profile-v3'
 FIELDS = ('ngay_sinh', 'chuyen_nganh', 'kinh_nghiem', 'cong_trinh_hien_tai', 'ngay_bat_dau_cong_tac', 'so_dien_thoai')
 TEXT_FIELDS = ('chuyen_nganh', 'kinh_nghiem', 'cong_trinh_hien_tai')
 LABELS = {
@@ -127,10 +127,34 @@ def _aligned(anchor, line):
     return start >= left - 2 * height and start < right and min(end, right) - max(start, left) > 0
 
 
+def _trim_trailing_noise(line):
+    """Drop a trailing cluster that is separated by an unusual gap and looks like
+    decoration read as text (frame edges, glow): it needs two of three signs —
+    low confidence, abnormal height, no real word. Ordinary words are kept."""
+    if len(line) < 3:
+        return line
+    words = sorted(line, key=lambda w: w['left'])
+    heights = sorted(w['height'] for w in words)
+    height = heights[len(heights) // 2]
+    gaps = [b['left'] - (a['left'] + a['width']) for a, b in zip(words, words[1:])]
+    gap = sorted(gaps)[len(gaps) // 2]
+    for index, value in enumerate(gaps, 1):
+        if value <= max(2.5 * max(gap, 1), height):
+            continue
+        tail = words[index:]
+        confidences = [w['confidence'] for w in tail if w.get('confidence') is not None]
+        signs = [bool(confidences) and sum(confidences) / len(confidences) < 70,
+                 sum(not .6 * height <= w['height'] <= 1.5 * height for w in tail) * 2 >= len(tail),
+                 not any(sum(ch.isalpha() for ch in w['text']) >= 3 for w in tail)]
+        if sum(signs) >= 2 and index >= 2:
+            return words[:index]
+    return words
+
+
 def collect(lines):
     """Label-anchored raw values with the source line(s) of each value."""
     found = {}
-    order = list(lines)
+    order = [_trim_trailing_noise(line) for line in lines]
     index = 0
     while index < len(order):
         line = order[index]
@@ -183,6 +207,75 @@ def _reread_value(field, text, continuation):
     return clean_value(value) or None
 
 
+EXPERIENCE_SENTENCE = re.compile(
+    r'\bco\s+(?:(\d{1,2})\s*nam(?:\s+(\d{1,2})\s*thang)?|(\d{1,2})\s*thang)\s+kinh\b(\s+nghiem\b)?')
+NAME_MENTION = re.compile(r'^(?:anh|chi)\s+(.+?)\s+(?:da|la|hien|co|duoc)\b')
+
+
+def _panel_lines(lines):
+    """Unlabelled lines in the text column of the labelled biography block."""
+    anchors = [line for line in lines if labelled(_text(line))[0]]
+    if not anchors:
+        return []
+    height = sorted(max(w['height'] for w in line) for line in anchors)[len(anchors) // 2]
+    left = sorted(min(w['left'] for w in line) for line in anchors)[len(anchors) // 2]
+    top = min(min(w['top'] for w in line) for line in anchors)
+    bottom = max(max(w['top'] + w['height'] for w in line) for line in anchors) + 4 * height
+    return [line for line in lines if not labelled(_text(line))[0]
+            and abs(min(w['left'] for w in line) - left) <= 2 * height and top <= min(w['top'] for w in line) <= bottom]
+
+
+def experience_sentence(lines):
+    """"… đã có 8 năm 6 tháng kinh nghiệm …" inside the biography column.
+
+    Returns (value, source line, complete, duration) or None. The duration must
+    be followed directly by "kinh"; years of birth, dates and project years have
+    four digits or no "kinh" after them and never match."""
+    panel = sorted(_panel_lines(lines), key=lambda line: min(w['top'] for w in line))
+    hits = []
+    for index, line in enumerate(panel):
+        text = _strip_bullet(_text(line))
+        following = _strip_bullet(_text(panel[index + 1])) if index + 1 < len(panel) else ''
+        match = EXPERIENCE_SENTENCE.search(fold_keep(text + ' ' + following).lower())
+        if not match or match.start() >= len(text):
+            continue
+        years, months, only_months, nghiem = match.groups()
+        duration = (int(years), int(months) if months else 0) if years else (0, int(only_months))
+        hits.append((duration, line, bool(nghiem)))
+    if not hits or len({h[0] for h in hits}) > 1:
+        return None if not hits else 'conflict'
+    duration, line, complete = hits[0]
+    return _format_duration(duration), line, complete, duration
+
+
+def _format_duration(duration):
+    years, months = duration
+    return ' '.join(part for part in (f'{years} năm' if years else '', f'{months} tháng' if months else '') if part)
+
+
+def _duration_of(text):
+    match = EXPERIENCE_SENTENCE.search(fold_keep(_nfc(text or '')).lower())
+    if not match:
+        return None
+    years, months, only_months, _ = match.groups()
+    return (int(years), int(months) if months else 0) if years else (0, int(only_months))
+
+
+def name_mentions(lines):
+    """Given names written in the biography text ("Anh <tên> đã có …"). Evidence
+    for the reviewer only; never used to fill or change the name field."""
+    found = []
+    for line in _panel_lines(lines):
+        text = _nfc(_strip_bullet(_text(line)))
+        match = NAME_MENTION.match(fold_keep(text).lower())
+        if match:
+            value = text[match.start(1):match.end(1)].strip()
+            words = value.split()
+            if 1 <= len(words) <= 4 and all(word[:1].isupper() for word in words) and value not in found:
+                found.append(value)
+    return found
+
+
 # Line re-reads, in order: a grayscale crop and a white-stroke mask. Both must
 # match the page read for acceptance; otherwise they feed the best guess.
 LINE_READS = (('gray', 'vie+eng'), ('white', 'vie'))
@@ -213,11 +306,42 @@ def extract_profile(lines, *, image=None, read_line=None, budget_calls=8):
     A text value is accepted only when the full-page read, the grayscale line
     read and the white-stroke line read are all identical. Any difference keeps
     the field in REVIEW (two reads were seen to agree on a wrong tone mark)."""
-    found = collect(lines)
+    trimmed = [_trim_trailing_noise(line) for line in lines]
+    found = collect(trimmed)
     fields = dict.fromkeys(FIELDS)
     review = dict.fromkeys(FIELDS, False)
     evidence = {}
     calls = 0
+    if 'kinh_nghiem' not in found:
+        # No "Kinh nghiệm:" label: a sentence in the biography column may state it.
+        sentence = experience_sentence(trimmed)
+        if sentence == 'conflict':
+            review['kinh_nghiem'] = True
+            evidence['kinh_nghiem'] = {'method': 'sentence', 'reason': 'sentences_disagree'}
+        elif sentence:
+            value, line, complete, duration = sentence
+            reads, durations = {'general': _text(line)}, [duration]
+            if image is not None and read_line is not None:
+                for mode, lang in LINE_READS:
+                    if calls + 1 > budget_calls:
+                        break
+                    calls += 1
+                    try:
+                        text = read_line(_line_box(line, image.size), lang, mode)
+                    except Exception:
+                        text = ''
+                    reads[f'{mode}:{lang}'] = text
+                    durations.append(_duration_of(text))
+            # Accepted only when the phrase reads "kinh nghiệm" in full and every
+            # independent read gives the same numbers; otherwise REVIEW.
+            if image is not None and read_line is not None:
+                agreed = complete and len(durations) == 1 + len(LINE_READS) and len(set(durations)) == 1
+            else:
+                agreed = complete
+            fields['kinh_nghiem'] = value
+            review['kinh_nghiem'] = not agreed
+            evidence['kinh_nghiem'] = {'method': 'sentence', 'agreed': agreed, 'phrase_complete': complete,
+                                       'reads': reads, 'durations': [list(d) if d else None for d in durations]}
     for field in FIELDS:
         entry = found.get(field, 'missing')
         if entry == 'missing':
@@ -276,7 +400,8 @@ def extract_profile(lines, *, image=None, read_line=None, budget_calls=8):
         if fields[key] and len(fields[key]) > 250:
             fields[key], review[key] = None, True
     warnings = ['Cần đối chiếu ' + LABEL_NAMES[k] + ' với ảnh gốc.' for k in FIELDS if review[k]]
-    return fields, review, warnings, {'version': VERSION, 'fields': evidence, 'line_ocr_passes': calls}
+    return fields, review, warnings, {'version': VERSION, 'fields': evidence, 'line_ocr_passes': calls,
+                                      'name_mentions': name_mentions(trimmed)}
 
 
 def extract_profile_text(text):

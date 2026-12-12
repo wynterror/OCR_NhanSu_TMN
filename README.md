@@ -1,4 +1,4 @@
-# OCR Workspace — Quản lý tài liệu nhân sự, Prototype v0.6.8
+# OCR Workspace — Quản lý tài liệu nhân sự, Prototype v0.6.9
 
 **2026-11-30 — v0.5.3 đã nghiệm thu Docker LAN** tại <http://192.168.2.188:8001>.
 Trong **01 — Tải ảnh tài liệu**, đặt tiêu điểm ngoài ô nhập và bấm

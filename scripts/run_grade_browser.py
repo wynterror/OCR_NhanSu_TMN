@@ -61,7 +61,7 @@ def main():
         opener=urllib.request.build_opener(urllib.request.ProxyHandler({}));deadline=time.monotonic()+40
         while True:
             try:
-                health=json.load(opener.open(base+'/api/health',timeout=3));assert health['version']=='0.6.8';break
+                health=json.load(opener.open(base+'/api/health',timeout=3));assert health['version']=='0.6.9';break
             except Exception:
                 if time.monotonic()>deadline:raise RuntimeError('Private app readiness timeout')
                 time.sleep(.3)
@@ -103,7 +103,7 @@ def main():
                         while True:
                             try:
                                 health=json.load(opener.open(base+'/api/health',timeout=2))
-                                assert health['version']=='0.6.8' and health['database']=='postgresql:ok'
+                                assert health['version']=='0.6.9' and health['database']=='postgresql:ok'
                                 break
                             except Exception:
                                 if time.monotonic()>restart_deadline:

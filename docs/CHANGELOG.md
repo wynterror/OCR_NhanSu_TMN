@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-12 — v0.6.9: Nhân viên mới — bỏ nhiễu cuối dòng, kinh nghiệm dạng câu, gợi ý tên gọi
+
+- Đã triển khai riêng service app lên LAN (không migration), hậu kiểm chỉ đọc PASS, fingerprint trước = sau.
+- Lỗi báo cáo (poster chữ thư pháp, tạo bằng v0.6.8): "Công tác tại" lẫn ký tự rác — cụm token trang trí
+  ngoài cột chữ (khoảng cách bất thường, chiều cao lệch, độ tin cậy thấp) bị gộp vào cùng dòng OCR.
+- `app/employee_profile.py` (`employee-profile-v3`):
+  - Cắt cụm token cuối dòng chỉ khi tách bởi khoảng cách bất thường VÀ có ≥ 2 dấu hiệu nhiễu (độ tin cậy
+    trung bình < 70, chiều cao lệch, không có từ ≥ 3 chữ cái). Trên 102 tài liệu chỉ cắt 2 dòng, đều là nhiễu.
+  - Kinh nghiệm từ câu "… đã có N năm [M tháng] kinh nghiệm …" trong cột khung tiểu sử, khi không có nhãn
+    "Kinh nghiệm:". Giữ đơn vị năm/tháng; không lấy số 4 chữ số, ngày, câu ngoài khung, "năm làm dự án".
+    Chỉ tự chấp nhận khi câu có đủ "kinh nghiệm" và 3 lượt đọc độc lập cùng ra một số; ngược lại REVIEW.
+    Không suy ra Chuyên ngành từ "lĩnh vực".
+  - Ghi nhận tên gọi trong nội dung ("Anh <tên> đã có …") làm gợi ý cho người duyệt; không điền họ tên.
+- Tên chữ thư pháp: 180 biến thể Tesseract trên 3 poster không cho họ tên đúng → không đổi thuật toán tên,
+  vẫn REVIEW. Engine OCR offline khác (PyTorch) không đưa vào vì kích thước/RAM.
+- `app/main.py`: `employee_information.name_mentions` trong chi tiết hồ sơ; `static/app.js`: gợi ý hiển thị khi
+  họ tên cần đối chiếu.
+- Test: `tests/test_employee_profile.py` (+4), `tests/frontend.test.cjs` (+2).
+
 ## 2026-12-12 — Sao lưu dự án lên Git (mã hóa) và tách mật khẩu khỏi file được commit
 
 - Không triển khai, không đổi container/volume/database production. Hậu kiểm chỉ đọc PASS sau thay đổi.

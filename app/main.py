@@ -51,7 +51,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title='OCR Workspace', version='0.6.8', lifespan=lifespan)
+app = FastAPI(title='OCR Workspace', version='0.6.9', lifespan=lifespan)
 app.mount('/static', StaticFiles(directory=ROOT / 'static'), name='static')
 app.include_router(permanent_delete_router)
 
@@ -146,7 +146,10 @@ def as_record(d: Document, *, light: bool = False) -> dict:
         record.update(
             processing_metrics=d.processing_metrics or {},
             raw_text=redact_email(d.raw_text), article1_text=redact_email(d.article1_text),
-            employee_information=({k:v for k,v in (d.ocr_json or {}).get('employee_information',{}).items() if k in ('region','field_review','version','field_evidence','field_boxes')} if employee else None))
+            employee_information=({**{k:v for k,v in (d.ocr_json or {}).get('employee_information',{}).items() if k in ('region','field_review','version','field_evidence','field_boxes')},
+                                   # Given names seen in the biography text: reviewer hint only, never a field value.
+                                   'name_mentions': (((d.ocr_json or {}).get('employee_information') or {}).get('profile') or {}).get('name_mentions') or []}
+                                  if employee else None))
     return record
 
 
